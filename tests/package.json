@@ -1,0 +1,12 @@
+{
+  "name": "autoddl-prototype-tests",
+  "private": true,
+  "description": "Auto DDL 原型的自動測試（Playwright）",
+  "scripts": {
+    "test": "node run-all.js",
+    "inventory": "node ui-inventory.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.40.0"
+  }
+}

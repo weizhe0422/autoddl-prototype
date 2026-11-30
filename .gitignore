@@ -1,0 +1,4 @@
+# 測試產生的截圖與暫存檔、測試用的套件
+tests/out/
+tests/node_modules/
+tests/package-lock.json
