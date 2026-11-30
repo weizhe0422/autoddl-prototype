@@ -28,7 +28,6 @@ const T = reporter('v2 時間線版（全景、異動頁）');
   /* ---------- 全景 ---------- */
   T(/流程外修改/.test(await text()) && (await ev("cellState('C5678','F77').cls")) === 'bad', '全景：資料裡 F77 的流程外修改，開啟時的掃描就標成異常');
   T((await ev("cellState('C1236','F77').word")) === '等人決定', '全景：有異動等主管簽核的格子是「等人決定」');
-  await note('全景（工程師，含「平台已經準備好的異動」）');
   await role('pri'); await note('全景（Principal）');
   await role('aud'); await note('全景（稽核／上層主管）');
   T((await count()).btn === 0, '稽核／上層主管在全景沒有任何按鈕');
@@ -66,12 +65,41 @@ const T = reporter('v2 時間線版（全景、異動頁）');
   } else T(true, '（F77 的流程外修改物件不能退版：' + can + '）');
   await reset();
 
-  /* ---------- 從 CP 單開始：平台帶好一切，只選目的 ---------- */
+  /* ---------- 開單頁：從 CP 單開始，平台帶好，只調整要改的 ---------- */
   await go('map');
-  await p.locator('[data-do="start"][data-arg="C5678|CP-2440|F77|keep"]').click();
-  const st = await ev("(o => ({cp:o.cp, fab:o.fab, tag:o.tag, objs:o.objs.map(x => x.obj), purpose:o.purpose}))(order(V().id))");
-  T(st.cp === 'CP-2440' && st.fab === 'F77' && st.tag === 'M2.3.0.0' && st.objs[0] === 'T_SHIP' && st.purpose === 'keep', '按「正式上線」：平台帶入 CID、廠、最新 M Tag、合法檔案，資料表排第一', JSON.stringify(st));
+  await note('全景（工程師，含「平台已經準備好的異動」）');
+  await p.locator('[data-do="new"][data-arg="C5678|CP-2440"]').click();
+  T(/開單/.test(await p.locator('#crumb').innerText()) && (await ev("V().view")) === 'new', '準備好的異動 →「檢視並開單」：打開開單頁');
+  const nf = await ev("({tag:V().nf.tag, files:V().nf.files.map(objName)})");
+  T(nf.tag === 'M2.3.0.0' && nf.files[0] === 'T_SHIP' && nf.files.indexOf('SHIP_FEE') > 0, '開單頁：平台帶入最新 M Tag 和合法檔案，資料表排第一', JSON.stringify(nf));
+  await note('開單頁：平台帶好，等選目的');
+  T(await p.locator('#bar [data-do="create"][data-arg="restore"]').isDisabled() && /PI Run 不能包含資料表/.test(await text()), '有資料表時，「開單：PI Run」不能按，並說明原因');
+  T(!(await p.locator('#bar [data-do="create"][data-arg="keep"]').isDisabled()), '「開單：正式上線」可以按');
+  T((await p.locator('input[data-bind="nffile"]').evaluateAll(els => els.map(e => e.value))).every(v => /\/(ALL|F77)\//.test(v)), '開單頁只列出 F77 和 ALL 的資料夾，沒有別廠');
+  /* 取消勾選資料表 → PI Run 可以按 */
+  await p.locator('input[data-bind="nffile"][value="MINOR/ALL/T_SHIP.sql"]').uncheck();
+  T(!(await p.locator('#bar [data-do="create"][data-arg="restore"]').isDisabled()), '取消勾選資料表後，PI Run 可以按');
+  await p.locator('input[data-bind="nffile"][value="MINOR/ALL/T_SHIP.sql"]').check();
+  /* 調整順序：資料表和程式物件不能互換 */
+  await p.locator('[data-do="nfrow"][data-arg="1"]').click();
+  T(await p.locator('#bar [data-do="nfmv"][data-arg="-1"]').isDisabled(), '程式物件不能移到資料表前面（上移不能按）');
+  await p.locator('#bar [data-do="nfdone"]').click();
+  /* 換 Tag：檔案依新的 Tag 重新帶 */
+  await p.selectOption('#nf-tag', 'M2.2.0.0');
+  T((await ev("V().nf.tag")) === 'M2.2.0.0', '可以改選 Tag，檔案依新 Tag 重新帶入');
+  await p.selectOption('#nf-tag', 'M2.3.0.0');
+  await p.locator('#bar [data-do="create"][data-arg="keep"]').click();
+  const st = await ev("(o => ({cp:o.cp, fab:o.fab, tag:o.tag, objs:o.objs.map(x => x.obj), purpose:o.purpose, sign:o.sign}))(order(V().id))");
+  T(st.cp === 'CP-2440' && st.fab === 'F77' && st.tag === 'M2.3.0.0' && st.objs[0] === 'T_SHIP' && st.purpose === 'keep' && st.sign === '待簽核' && (await ev("V().view")) === 'chg', '開單：開出正式上線的異動，進到異動頁等主管簽核', JSON.stringify(st));
   await reset();
+  /* 從上方「＋ 開單」進來：先選 CP 單 */
+  await go('map'); await p.locator('#crumb [data-do="new"]').click();
+  T(await p.locator('#bar [data-do="create"]').count() === 0 && /先選一張 Change Platform 單/.test(await p.locator('#bar').innerText()), '從「＋ 開單」進來：先選 CP 單，還沒有開單按鈕');
+  await p.selectOption('#nf-cp', 'C1236|CP-2422');
+  T((await ev("V().nf.fab")) === 'F99' && (await ev("V().nf.files.length")) > 0, '選了 CP 單：平台帶入廠和檔案');
+  await role('mgr');
+  T((await p.locator('#crumb [data-do="new"]').count()) === 0, '主管看不到「＋ 開單」');
+  await role('eng'); await reset(); await go('map');
 
   /* ---------- 異動頁：9020（正式上線，一個 Fail） ---------- */
   await go('open', '9020');

@@ -211,13 +211,12 @@ function mapHtml(){
   if (me === 'eng'){
     const rc = readyCps();
     if (rc.length){
-      h += '<section class="card"><h2>平台已經準備好的異動</h2><p class="sub">Change Platform 單核准後，平台自動帶入 CID、廠、核准範圍、最新的 M Tag 和合法的檔案。你只要選目的。</p><div class="chg">';
+      h += '<section class="card"><h2>平台已經準備好的異動</h2><p class="sub">Change Platform 單核准後，平台自動帶入 CID、廠、核准範圍、最新的 M Tag 和合法的檔案。打開看一眼、選目的就能開單。</p><div class="chg">';
       rc.slice(0, 4).forEach(z => {
-        const key = z.cid + '|' + z.t.id, tags = Object.keys(tagsOf(z.cid)).sort(cmpTag).reverse(), p = prepForm(z.cid, z.t.fab, z.t.id, 'keep');
-        h += '<div class="det"><b>' + esc(z.t.id) + '</b> · ' + esc(z.cid + ' ' + SYS[z.cid].name) + ' · ' + esc(z.t.fab) + ' · 執行日 ' + dl(z.t.day) +
-          ' · Tag <select data-bind="ptag" data-key="' + esc(key) + '">' + tags.map(t => '<option' + (t === p.f.tag ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>' +
-          '<div class="sub">' + (p.f.files.length ? '會部署：' + p.f.files.map(objName).join('、') : '這個 Tag 沒有需要部署的檔案（都和線上相同，或不在核准範圍）。先上傳新版，或換一個 Tag。') + '</div>' +
-          (p.f.files.length ? '<div style="margin-top:6px;display:flex;gap:8px"><button class="btn go" data-do="start" data-arg="' + esc(key + '|' + z.t.fab + '|keep') + '">正式上線</button><button class="btn" data-do="start" data-arg="' + esc(key + '|' + z.t.fab + '|restore') + '">PI Run（測完還原）</button></div>' : '') + '</div>';
+        const key = z.cid + '|' + z.t.id, p = prepForm(z.cid, z.t.fab, z.t.id, 'keep');
+        h += '<div class="det"><b>' + esc(z.t.id) + '</b> · ' + esc(z.cid + ' ' + SYS[z.cid].name) + ' · ' + esc(z.t.fab) + ' · 執行日 ' + dl(z.t.day) + ' · Tag ' + esc(p.f.tag || '—') +
+          '<div class="sub">' + (p.f.files.length ? '平台準備好要部署：' + p.f.files.map(objName).join('、') : '這個 Tag 沒有需要部署的檔案（都和線上相同，或不在核准範圍）。先上傳新版，或在開單頁換一個 Tag。') + '</div>' +
+          '<div style="margin-top:6px"><button class="btn go" data-do="new" data-arg="' + esc(key) + '">檢視並開單</button></div></div>';
       });
       h += '</div></section>';
     }
@@ -273,6 +272,60 @@ function rbFormHtml(){
     '<label><input type="radio" name="rbt" data-bind="rbt" value="rec"' + (m.target === 'rec' ? ' checked' : '') + '> 退回 Auto DDL 最後部署的版本（Tag ' + esc(recOf(m.cid, m.fab, m.obj).tag) + '）</label>' +
     '<label><input type="radio" name="rbt" data-bind="rbt" value="prev"' + (m.target === 'prev' ? ' checked' : '') + '> 退回上一格（部署前備份）</label>' +
     '<textarea data-bind="rbreason" placeholder="原因（必填）">' + esc(m.reason) + '</textarea></div></div>';
+}
+
+/* ---------- 開單頁：從 CP 單開始，平台先帶好，工程師只調整要改的地方 ---------- */
+/* 可以開單的 CP 單：這個 CID、這個廠、已核准、執行日還沒過（和舊版 cpList 相同） */
+function allCps(){ const out = []; Object.keys(SYS).forEach(c => SYS[c].fabs.forEach(f => cpList(c, f).forEach(t => out.push({cid:c, t:t})))); return out.sort((a, b) => a.t.day - b.t.day || (a.t.id < b.t.id ? -1 : 1)); }
+function nfInit(key){
+  const z = allCps().filter(z => z.cid + '|' + z.t.id === key)[0];
+  if (!z) return {key:'', tag:'', files:[], row:-1};
+  const p = prepForm(z.cid, z.t.fab, z.t.id, 'keep');
+  return {key:key, cid:z.cid, fab:z.t.fab, cp:z.t.id, tag:p.f.tag || '', files:p.f.files, row:-1};
+}
+const nfForm = (n, purpose) => ({type:'', cid:n.cid, fab:n.fab, cp:n.cp, purpose:purpose, tag:n.tag, files:n.files.slice()});
+/* 開單前檢查：和 createOrder 同一套條件，事先算好；按鈕只在全過時能按 */
+function nfChecks(n, purpose){
+  const f = nfForm(n, purpose), ck = [];
+  if (!n.cp) return [[0, '請選一張 Change Platform 單']];
+  ck.push([1, n.cp + ' 已核准，' + n.fab + '，執行日 ' + dl(CP[n.cid].filter(c => c.id === n.cp)[0].day) + (roundCount(n.cid, n.fab, n.cp) ? '；這一輪已經有 ' + roundCount(n.cid, n.fab, n.cp) + ' 張單，還原基準沿用這一輪第一次變更前的內容' : '')]);
+  if (!n.tag) return ck.concat([[0, n.cid + ' 沒有可以用的 Tag']]);
+  if (n.tag[0] === 'D') ck.push([S.mrule === 'block' && purpose === 'keep' ? 0 : 2, 'Tag ' + n.tag + ' 是開發版（D）。正式上線' + (S.mrule === 'block' ? '只能用 M Tag' : '目前只提醒，主管簽核時會看到')]);
+  if (!n.files.length) ck.push([0, '至少要勾一個檔案']);
+  const names = n.files.map(objName), dup = names.filter((x, i) => names.indexOf(x) !== i)[0];
+  if (dup) ck.push([0, dup + ' 同時勾了 ALL 和 ' + n.fab + ' 兩份，只能留一份']);
+  n.files.forEach(p => { const c = fileCheck(f, p); if (c[0] === 0) ck.push([0, objName(p) + '：' + c[1]]); else if (c[0] === 2) ck.push([2, objName(p) + '：' + c[1]]); });
+  if (purpose === 'restore'){ const t = n.files.filter(p => kindOfContent(tagsOf(n.cid)[n.tag][p]) === 'TABLE').map(objName); if (t.length) ck.push([0, 'PI Run 不能包含資料表（資料表不提供還原）：' + t.join('、')]); }
+  if (n.files.length && !ck.some(c => c[0] === 0)) ck.push([1, n.files.length + ' 個檔案都在核准範圍內、內容檢查通過、和線上有差異']);
+  return ck;
+}
+function newHtml(){
+  const v = V(), n = v.nf, cps = allCps();
+  let h = '<div class="hd"><h1>開單</h1><div class="ids">從 Change Platform 單開始。平台已經帶入 CID、廠、核准範圍、最新的 M Tag 和所有合法的檔案；只改你要改的地方，最後選目的。</div></div>';
+  h += '<section class="card"><ol class="sop">';
+  h += '<li><span class="mark ' + (n.cp ? 'done' : 'now') + '">' + (n.cp ? '✓' : 1) + '</span><div><h3>Change Platform 單</h3><p><select data-bind="nfcp" id="nf-cp"><option value="">選一張已核准的單</option>' + cps.map(z => '<option value="' + esc(z.cid + '|' + z.t.id) + '"' + (n.key === z.cid + '|' + z.t.id ? ' selected' : '') + '>' + esc(z.t.id + ' · ' + z.cid + ' ' + SYS[z.cid].name + ' · ' + z.t.fab + ' · ' + dl(z.t.day) + (roundCount(z.cid, z.t.fab, z.t.id) ? ' · 這一輪已有 ' + roundCount(z.cid, z.t.fab, z.t.id) + ' 張' : '')) + '</option>').join('') + '</select></p>' +
+    (n.cp ? '<p class="ev">平台帶入：' + esc(n.cid + ' ' + SYS[n.cid].name + ' · ' + n.fab + ' · 核准範圍 ' + CP[n.cid].filter(c => c.id === n.cp)[0].objs.join('、')) + '</p>' : '<p class="ev">只列出已核准、執行日還沒過的單。</p>') + '</div></li>';
+  if (n.cp){
+    const tags = Object.keys(tagsOf(n.cid)).sort(cmpTag).reverse(), f = nfForm(n, 'keep'), all = filesFor(f);
+    h += '<li><span class="mark done">✓</span><div><h3>Tag</h3><p><select data-bind="nftag" id="nf-tag">' + tags.map(t => '<option' + (t === n.tag ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select> <span class="sub">預設是最新的 M Tag（' + esc(latestTag(n.cid, 'master') || '—') + '），可以改選。先上傳過的新版，合併後也會出現在這裡。</span></p></div></li>';
+    h += '<li><span class="mark ' + (n.files.length ? 'done' : 'now') + '">' + (n.files.length ? '✓' : 3) + '</span><div><h3>檔案</h3><p class="sub">只列出 ' + esc(n.fab) + ' 和 ALL 的資料夾，別廠的資料夾不會出現。不能選的檔案寫了原因。</p><table class="objs"><tr><th></th><th>檔案</th><th>說明</th></tr>' +
+      all.map(p => { const c = fileCheck(f, p), on = n.files.indexOf(p) >= 0; return '<tr><td><input type="checkbox" data-bind="nffile" value="' + esc(p) + '"' + (on ? ' checked' : '') + (c[0] === 0 && !on ? ' disabled' : '') + ' aria-label="' + esc(p) + '"></td><td class="mono">' + esc(p) + '</td><td class="' + (c[0] === 0 ? 'sub' : '') + '" style="' + (c[0] === 2 ? 'color:var(--wait)' : '') + '">' + esc(c[1]) + '</td></tr>'; }).join('') + '</table></div></li>';
+    h += '<li><span class="mark ' + (n.files.length ? 'done' : '') + '">' + (n.files.length ? '✓' : 4) + '</span><div><h3>執行順序</h3><p class="sub">資料表固定在最前面。要調整就點一列，用底部的「上移／下移」。執行時也可以不照這個順序，平台會記下來。</p>' +
+      (n.files.length ? '<table class="objs"><tr><th>#</th><th>物件</th><th>類型</th></tr>' + n.files.map((p, i) => '<tr class="r' + (n.row === i ? ' on' : '') + '" data-do="nfrow" data-arg="' + i + '"><td>' + (i + 1) + '</td><td class="mono">' + esc(objName(p)) + '</td><td>' + esc(KNAME[kindOfContent(tagsOf(n.cid)[n.tag][p])] || '') + '</td></tr>').join('') + '</table>' : '<p class="sub">還沒有勾檔案。</p>') + '</div></li>';
+    const ckK = nfChecks(n, 'keep'), ckR = nfChecks(n, 'restore'), merged = ckK.concat(ckR.filter(c => !ckK.some(d => d[1] === c[1])));
+    h += '<li><span class="mark ' + (ckK.some(c => c[0] === 0) ? 'bad' : 'done') + '">' + (ckK.some(c => c[0] === 0) ? '!' : '✓') + '</span><div><h3>開單前檢查</h3><p class="sub">平台一直在算，全部通過才能開單。開單後送主管簽核。</p>' + checks(merged) + '</div></li>';
+  }
+  return h + '</ol></section>';
+}
+function newBar(){
+  const n = V().nf;
+  if (!n.cp) return {text:'先選一張 Change Platform 單。', acts:[]};
+  if (n.row >= 0){
+    const F = n.files, i = n.row, isT = p => kindOfContent(tagsOf(n.cid)[n.tag][p]) === 'TABLE', can = j => j >= 0 && j < F.length && isT(F[i]) === isT(F[j]);
+    return {text:'調整 ' + objName(F[i]) + ' 的順序（資料表和程式物件不能互換）。', acts:[['nfdone', '', '好了'], ['nfmv', '-1', '上移', !can(i - 1)], ['nfmv', '1', '下移', !can(i + 1)]], plain:true};
+  }
+  const k = nfChecks(n, 'keep').some(c => c[0] === 0), r = nfChecks(n, 'restore').some(c => c[0] === 0);
+  return {text:k && r ? '開單前檢查還有沒過的項目，請看上面的說明。' : '選目的就開單。目的沒有預設值。', acts:[['create', 'keep', '開單：正式上線', k], ['create', 'restore', '開單：PI Run（測完還原）', r]], plain:true};
 }
 
 /* ---------- 異動頁：由上到下就是 SOP 的六步 ---------- */
@@ -367,8 +420,9 @@ function barOf(o){
   return {text:text, acts:acts, who:who};
 }
 function barHtml(o){
-  const b = barOf(o), v = V();
+  const b = o === 'new' ? newBar() : barOf(o), v = V();
   if (!b) return '';
+  if (b.plain) return '<div class="bar"><div class="in"><p>' + esc(b.text) + '</p>' + b.acts.map((a, i) => BTN(a, a[0] === 'create' && i === 0 ? 'go' : '')).join('') + '</div></div>';
   const main = b.acts[0], rest = b.acts.slice(1);
   const many = rest.length > 1 && b.acts[0][0] !== 'hold' && b.acts[0][0] !== 'closeDo';
   return '<div class="bar"><div class="in"><p>' + esc(b.text) + (b.who ? '<br><span class="whowait">' + esc(b.who) + '</span>' : '') + '</p>' +
@@ -400,11 +454,11 @@ function toast(r){ S.toast = r && r.msg ? {ok:r.ok, msg:r.msg} : null; clearTime
 function render(){
   const v = V(), o = v.view === 'chg' ? order(v.id) : null;
   document.getElementById('who').textContent = '你是：' + (ROLE[S.role] || S.role);
-  document.getElementById('crumb').innerHTML = o ? '<a data-do="map">全景</a> › ' + esc((o.cp || '—') + ' · ' + o.fab) : '全景';
+  document.getElementById('crumb').innerHTML = (o ? '<a data-do="map">全景</a> › ' + esc((o.cp || '—') + ' · ' + o.fab) : v.view === 'new' ? '<a data-do="map">全景</a> › 開單' : '全景') + (S.role === 'eng' && v.view !== 'new' ? ' · <a data-do="new" data-arg="">＋ 開單</a>' : '');
   const err = DATA_ERRORS.length ? '<section class="card" style="border:2px solid var(--no)"><h2>資料檔有 ' + DATA_ERRORS.length + ' 個問題</h2><ul>' + DATA_ERRORS.slice(0, 12).map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></section>' : '';
-  document.getElementById('main').innerHTML = err + (o ? chgHtml(o) : mapHtml());
-  let bar = o ? barHtml(o) : '';
-  if (!o && v.obj && v.cell && S.role === 'eng'){
+  document.getElementById('main').innerHTML = err + (o ? chgHtml(o) : v.view === 'new' ? newHtml() : mapHtml());
+  let bar = o ? barHtml(o) : v.view === 'new' ? barHtml('new') : '';
+  if (!o && v.view === 'map' && v.obj && v.cell && S.role === 'eng'){
     const a = v.cell.split('|'), why = canRollback(a[0], a[1], v.obj);
     bar = '<div class="bar"><div class="in"><p>' + (why ? esc(v.obj + '：' + why + '。') : esc(v.rb ? '填好版本和原因，送主管簽核。' : v.obj + ' 可以退回上一格（' + a[1] + ' 自己的部署前備份）。退版單一樣要主管簽核。')) + '</p>' + (why ? '' : BTN(['rb', '', v.rb ? '開立例外退版單' : '退回上一格：' + v.obj, v.rb && !(v.rb.target && v.rb.reason.trim())], 'go')) + '</div></div>';
   }
@@ -426,6 +480,14 @@ function go(name, arg){
   else if (name === 'closeCancel'){ v.closing = null; }
   else if (name === 'closeDo'){ S.sel = o.id; r = closeOrder(o, v.closing); if (r.ok){ v.closing = null; scan(); } }
   else if (name === 'hold'){ const a = arg.split('|'); S.sel = o.id; r = decideHold(o, +a[0], a[1], (v.hold || {}).reason); if (r.ok) v.hold = null; }
+  else if (name === 'new'){ if (S.role !== 'eng'){ r = no('開單由工程師操作'); } else { v.view = 'new'; v.nf = nfInit(arg || ''); window.scrollTo(0, 0); } }
+  else if (name === 'nfrow'){ v.nf.row = v.nf.row === +arg ? -1 : +arg; }
+  else if (name === 'nfdone'){ v.nf.row = -1; }
+  else if (name === 'nfmv'){ const n = v.nf, i = n.row, j = i + (+arg), t = n.files[i]; n.files[i] = n.files[j]; n.files[j] = t; n.row = j; }
+  else if (name === 'create'){
+    S.form = nfForm(v.nf, arg); r = createOrder();
+    if (r.ok){ log(order(S.sel), 'sys', '開單頁：平台帶入 ' + v.nf.cp + ' 的 CID、廠、核准範圍；Tag ' + v.nf.tag + '；工程師確認 ' + v.nf.files.length + ' 個檔案與順序'); v.view = 'chg'; v.id = S.sel; v.row = -1; v.nf = null; window.scrollTo(0, 0); }
+  }
   else if (name === 'start'){
     const a = arg.split('|'), p = prepForm(a[0], a[2], a[1], a[3]);
     S.form = p.f; r = createOrder();
@@ -474,6 +536,9 @@ document.addEventListener('change', e => {
   if (b === 'cver') v.closing.ver = t.value;
   else if (b === 'rbt') v.rb.target = t.value;
   else if (b === 'ptag') v.tag[t.dataset.key] = t.value;
+  else if (b === 'nfcp') v.nf = nfInit(t.value);
+  else if (b === 'nftag'){ const n = v.nf; v.tag[n.key] = t.value; v.nf = nfInit(n.key); }
+  else if (b === 'nffile'){ const n = v.nf, i = n.files.indexOf(t.value); if (t.checked && i < 0) n.files.push(t.value); if (!t.checked && i >= 0) n.files.splice(i, 1); n.files = tablesFirst(nfForm(n, 'keep'), n.files); n.row = -1; }
   else if (b === 'role'){ S.role = t.value; v.closing = null; v.hold = null; v.more = false; }
   else if (b === 'next') S.next = t.value;
   else if (b === 'nextR') S.nextR = t.value;
