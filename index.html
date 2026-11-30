@@ -409,6 +409,9 @@ button[title],a[title]{cursor:pointer}
 
 
 
+.rbol{margin:0;padding-left:22px;display:grid;gap:8px}
+.rbol li span{margin-right:10px}
+.rbol li.skip{color:var(--quiet)}
 </style>
 </head>
 <body>
@@ -421,7 +424,7 @@ button[title],a[title]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-const VERSION = 13;
+const VERSION = 14;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const $ = id => document.getElementById(id);
 const ok = (m, x) => Object.assign({ok:true, msg:m}, x || {}), no = m => ({ok:false, msg:m});
@@ -718,9 +721,21 @@ function planSummary(o){
 }
 
 /* ---------- 下一步：每張單在同一個位置，只給目前身分該做的一件事 ---------- */
+/* 已結案的單：哪些物件還能退回這張單部署前的備份（這張單仍是該物件最後一次部署、有備份、不是資料表） */
+function rbItems(o){
+  if (!o.closed || o.purpose === 'restore') return [];
+  return o.objs.map(x => { const r = recOf(o.cid, o.fab, x.obj); let why = '';
+    if (isTbl(x)) why = '資料表不提供退版（待決議）';
+    else if (!r || r.order !== o.id) why = '之後已有其他單部署過，請到版本現況處理';
+    else if (!r.prev) why = '沒有部署前備份';
+    else if (holder(o.cid, o.fab, x.obj, null)) why = '有其他單正在使用';
+    else if (drifted(o.cid, o.fab, x.obj)) why = '線上有流程外修改，請到版本現況走例外退版';
+    return {x:x, r:r, why:why}; });
+}
 function nextOf(o){
   const me = S.role, pend = o.objs.filter(x => x.st !== 'Success'), done = o.objs.filter(x => x.st === 'Success');
-  if (o.closed) return {who:'', text:'這張單已結案。', acts:[]};
+  if (o.closed){ const ok2 = rbItems(o).filter(z => !z.why);
+    return {who:ok2.length ? 'eng' : '', text:'這張單已結案。' + (ok2.length ? '如果上線後有問題，可以把這張單部署的 ' + ok2.length + ' 個物件退回部署前備份。' : ''), acts:ok2.length && me === 'eng' ? [['rborder', '', '退回這張單部署前的版本（' + ok2.length + ' 個）', '']] : []}; }
   if (o.sign === '已駁回') return {who:'eng', text:'這張單已駁回。要修改內容，請重新開立 Auto DDL 單。', acts:me === 'eng' ? [['page', 'open', '重新開單', 'go']] : []};
   if (o.sign === '待簽核') return {who:'mgr', text:me === 'mgr' ? (o.purpose === 'rollback' ? (o.exc ? '這是例外退版：' + o.fab + ' 線上有流程外修改，工程師選擇退回 Tag ' + o.tag + '。原因：' + o.exc.reason + '。流程外內容已存檔。' : '這是退版單：退回單號 ' + o.objs[0].obj + ' 上次部署前自動備份的版本，不審內容，確認要退版後簽核。') : '請看下方每個物件的差異與檢查，再簽核或駁回。') + (o.dkeep ? '注意：這張正式上線用的是 develop Tag ' + o.tag + '。' : '') + (o.src && o.src.urg ? '這個 Tag 來自緊急修正。' : '') : '等待主管簽核。簽核後才能執行。',
     acts:me === 'mgr' ? [['sign', 'ok', '簽核', 'go'], ['sign', 'no', '駁回', '']] : []};
@@ -742,7 +757,7 @@ function nextOf(o){
 }
 function myTodo(){
   const out = [];
-  S.orders.forEach(o => { const n = nextOf(o); if (n.acts.length && n.who === S.role) out.push([o, n]); });
+  S.orders.forEach(o => { if (o.closed) return; const n = nextOf(o); if (n.acts.length && n.who === S.role) out.push([o, n]); });
   return out;
 }
 
@@ -802,6 +817,7 @@ function detailHtml(o){
   let h = '<section class="card detail" id="detail"><div class="dhead"><div><h2 style="margin:0">' + kindsOf(o.objs) + ' · 單號 <span class="mono">' + o.id + '</span></h2><p class="sub"><span class="mono">' + o.cid + '</span> ' + esc(SYS[o.cid].name) + ' · <span class="mono">' + o.fab + '</span> · Tag <span class="mono">' + TL(o.tag) + '</span> · ' + PN(o.purpose) + ' · <span class="mono">' + o.cp + '</span>（執行日 ' + dl(cp.day) + '）</p>' +
     '<p class="srcl">' + (o.src ? '來源 <b class="mono">MR !' + o.src.id + '</b> ' + esc(o.src.msg) + ' · ' + esc(o.src.by) + ' 修改 · ' + esc(o.src.rev) + ' 審核' + (o.src.urg ? ' <span class="pill no">緊急修正</span>' : '') + (o.src.revert && o.src.revert.length ? ' <span class="pill wait">恢復舊版 ' + o.src.revert.join('、') + '</span>' : '') : '來源：Tag 在 GitLab 建立') +
     (o.dkeep ? ' <span class="pill wait">正式上線使用 develop Tag</span>' : '') + '</p>' +
+    (o.from ? '<p class="srcl"><span class="pill wait">退版</span> 退回單號 <button class="link mono" type="button" data-do="select" data-arg="' + o.from + '">' + o.from + '</button> 部署前的版本</p>' : '') +
     (o.exc ? '<p class="srcl"><span class="pill no">例外退版</span> 原因：' + esc(o.exc.reason) + ' · 流程外內容 <span class="mono">' + hashOf(o.exc.archive) + '</span> 已存檔 <button class="link" type="button" data-do="arc">檢視存檔</button></p>' : '') + '</div>' + stageBar(o) + '</div>';
   h += '<div class="next' + (mine ? ' mine' : '') + '"><div class="ntext"><span class="nlab">下一步' + (nx.who ? ' · ' + (mine ? '由你處理' : '等待 ' + ROLE[nx.who]) : '') + '</span><p>' + esc(nx.text) + '</p></div><div class="nacts">' +
     nx.acts.map(a => '<button class="btn ' + a[3] + '" type="button" data-do="' + a[0] + '" data-arg="' + esc(a[1]) + '">' + esc(a[2]) + '</button>').join('') +
@@ -810,6 +826,7 @@ function detailHtml(o){
   h += '<div class="tbl"><table class="objt"><thead><tr><th>順序</th><th>狀態</th><th>物件</th><th>動作</th><th>差異</th><th>部署前備份</th><th>操作</th></tr></thead><tbody>';
   o.objs.forEach((x, i) => {
     const p = planOf(x), active = !o.closed && o.sign === '已簽核';
+    const rbw = o.closed ? (rbItems(o).filter(z => z.x === x)[0] || {}).why : null;
     const canRun = active && x.st !== 'Success' && S.role === 'eng', canRes = active && !isTbl(x) && x.st === 'Success' && !x.hold && S.role === 'eng';
     const isNext = canRun && o.objs.filter(y => y.st !== 'Success')[0] === x;
     h += '<tr><td class="ord">' + (i + 1) + '</td><td><span class="st ' + x.st + '">' + x.st + '</span></td><td><span class="mono">/' + esc(x.path) + '</span><span class="sub2">' + x.kind + (x.runs ? ' · 已執行 ' + x.runs + ' 次' : '') + (x.note ? ' · ' + esc(x.note) : '') + '</span></td>' +
@@ -1091,6 +1108,13 @@ function layerHtml(){
     const o = order(m.id);
     if (m.kind === 'arc'){
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="流程外內容存檔"><header><b>單號 ' + o.id + ' · 退版前存檔的流程外內容 <span class="mono">' + hashOf(o.exc.archive) + '</span></b><button class="btn" type="button" data-do="mclose">關閉</button></header><pre>' + src(o.exc.archive).map(l => '<span>' + esc(l) + '</span>').join('') + '</pre></div></div>';
+    } else if (m.kind === 'rbo'){
+      const items = rbItems(o), okN = items.filter(z => !z.why).length, cps = (CP[o.cid] || []).filter(c => c.fab === o.fab && c.day >= S.day);
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="退回這張單部署前的版本"><header><b>退回單號 ' + o.id + ' 部署前的版本 · ' + o.fab + ' ' + sop('平台帶入，不讓人選') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
+        '<p class="sub">每個物件會退回這張單第一次 Run 前自動備份的內容，不用選 Tag，也不用審內容。退版照部署順序倒過來執行。</p><ol class="rbol">' +
+        items.slice().reverse().map(z => '<li class="' + (z.why ? 'skip' : '') + '"><span class="mono">' + esc(z.x.obj) + '</span>' + (z.why ? '<span class="sub">不會退版：' + esc(z.why) + '</span>' : '<span>' + chipH(liveOf(o.cid, o.fab, z.x.obj)) + ' → ' + chipH(z.r.prev.key) + ' <span class="sub">' + esc(PL(z.r.prev)) + '</span></span>') + '</li>').join('') + '</ol>' +
+        '<div class="field"><span class="lb">Change Platform 單</span><div class="opts">' + (cps.length ? cps.map(c => '<label><input type="radio" name="rbocp" data-bind="rbocp" value="' + c.id + '"' + (m.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>').join('') : '<p class="empty">' + o.fab + ' 沒有可用的 Change Platform 單。</p>') + '</div></div></div>' +
+        '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="rbocreate"' + (m.cp && okN ? '' : ' disabled') + '>開立退版單（' + okN + ' 個物件）</button></footer></div></div>';
     } else if (m.kind === 'rb'){
       const r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), cps = (CP[m.cid] || []).filter(c => c.fab === m.fab && c.day >= S.day), d = diffLines(src(L), src(r0.prev.key));
       if (m.exc){
@@ -1236,6 +1260,22 @@ function act(name, arg){
     r = ok('已帶入 ' + m.cid + ' 和 Tag ' + m.tag + '，選好廠區和 Change Platform 單後會自動選這個 Tag');
   }
   else if (name === 'rbopen'){ const a = arg.split('|'), cps = (CP[a[0]] || []).filter(c => c.fab === a[1] && c.day >= S.day); S.modal = {kind:'rb', exc:drifted(a[0], a[1], a[2]), target:'', reason:'', cid:a[0], fab:a[1], obj:a[2], cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
+  else if (name === 'rborder'){ const cps = (CP[o.cid] || []).filter(c => c.fab === o.fab && c.day >= S.day); S.modal = {kind:'rbo', id:o.id, cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
+  else if (name === 'rbocreate'){
+    const m = S.modal, src0 = order(m.id), items = rbItems(src0).filter(z => !z.why).reverse();
+    if (!m.cp) r = no('請選擇 Change Platform 單');
+    else if (!items.length) r = no('沒有可以退版的物件');
+    else {
+      const id = String(++S.seq), no2 = {id:id, day:S.day, type:'程式物件', purpose:'rollback', cid:src0.cid, fab:src0.fab, tag:'部署前備份', cp:m.cp, sign:'待簽核', closed:false, log:[], src:null, dkeep:false, from:src0.id,
+        objs:items.map(z => ({path:z.x.path, obj:z.x.obj, kind:KNAME[kindOfContent(z.r.prev.key)], newKey:z.r.prev.key, prepared:liveOf(src0.cid, src0.fab, z.x.obj), st:'Wait', baseline:null, runs:0, hold:false, blk:null, note:''}))};
+      log(no2, 'eng', '開單（退版）：退回單號 ' + src0.id + ' 部署前的版本，' + src0.cid + ' · ' + src0.fab + ' · ' + items.length + ' 個物件 · ' + m.cp);
+      items.forEach(z => log(no2, 'sys', z.x.obj + '：目前線上 ' + hx(liveOf(src0.cid, src0.fab, z.x.obj)) + '（Tag ' + src0.tag + '）→ 部署前備份 ' + hx(z.r.prev.key) + '（' + PL(z.r.prev) + '）'));
+      log(no2, 'sys', '退版照部署順序倒過來執行；不審內容');
+      log(src0, 'eng', '開立退版單 ' + id + '，退回這張單部署前的版本');
+      S.orders.unshift(no2); S.sel = id; S.modal = null; S.page = 'list'; S.flt = 'open';
+      r = ok('已開立退版單 ' + id + '，等待主管簽核');
+    }
+  }
   else if (name === 'rbcreate'){
     const m = S.modal, r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), files = tagsOf(m.cid)[r0.prev.tag] || {};
     if (!m.cp){ r = no('請選擇 Change Platform 單'); }
@@ -1316,7 +1356,7 @@ document.addEventListener('change', e => {
   else if (b === 'ecid'){ S.ed = {cid:t.value, branch:'', chg:{}, cur:'', msg:'', up:''}; }
   else if (b === 'ebr'){ const e = edState(); e.branch = t.value; e.chg = {}; e.cur = ''; }
   else if (b === 'eup') edState().up = t.value;
-  else if (b === 'rbcp'){ if (S.modal) S.modal.cp = t.value; }
+  else if (b === 'rbcp' || b === 'rbocp'){ if (S.modal) S.modal.cp = t.value; }
   else if (b === 'rbt'){ if (S.modal) S.modal.target = t.value; }
   else if (b === 'rbreason') return;
   else if (b === 'eurg') edState().urg = t.checked;
