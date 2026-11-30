@@ -434,7 +434,7 @@ button[title],a[title]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-const VERSION = 14;
+const VERSION = 15;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const $ = id => document.getElementById(id);
 const ok = (m, x) => Object.assign({ok:true, msg:m}, x || {}), no = m => ({ok:false, msg:m});
@@ -605,7 +605,8 @@ function createOrder(){
   const names = f.files.map(objName), dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
   if (dup) return no(dup + ' 同時選了 ALL 和 ' + f.fab + ' 兩份，同一個物件只能選一份');
   const bad = f.files.filter(p => fileCheck(f, p)[0] === 0)[0];
-  if (bad) return no(objName(bad) + ' 和線上相同，不需要部署');
+  if (bad) return no(objName(bad) + '：' + fileCheck(f, bad)[1]);
+  if (f.purpose === 'restore' && f.files.some(p => kindOfContent(tagsOf(f.cid)[f.tag][p]) === 'TABLE')) return no('PI Run 不能包含資料表（資料表不提供還原）');
   const id = String(++S.seq), files = tagsOf(f.cid)[f.tag];
   const o = {id:id, day:S.day, type:'', purpose:f.purpose, cid:f.cid, fab:f.fab, tag:f.tag, cp:f.cp, sign:'待簽核', closed:false, log:[],
     objs:f.files.map(p => ({path:p, obj:objName(p), kind:KNAME[kindOfContent(files[p])], newKey:files[p], prepared:liveOf(f.cid, f.fab, objName(p)), st:'Wait', baseline:null, runs:0, hold:false, blk:null, note:'', cap:false, exp:null, before:null, from:'', ap:null, arc:null, cseq:0, rseq:0}))};
@@ -655,7 +656,7 @@ function runObj(o, i){
     log(o, 'sys', rb ? x.obj + ' 執行前檢查通過。' + o.cp + ' 這一輪之前已經變更過，還原基準沿用本輪第一次變更前的內容 ' + baseTxt(o, x) + '（單號 ' + x.from + '）'
       : x.obj + ' 執行前檢查通過，自動備份部署前內容 ' + baseTxt(o, x) + '，作為 ' + o.cp + ' 這一輪的還原基準');
   }
-  x.before = liveOf(o.cid, o.fab, x.obj); x.runs++;
+  x.before = liveOf(o.cid, o.fab, x.obj); x.runs++; x.undo = false;
   const R = S.next;
   if (R === 'Success'){
     setLive(o.cid, o.fab, x.obj, x.newKey); x.st = 'Success'; x.exp = x.newKey; x.rseq = ++S.rseq; x.note = '';
@@ -676,7 +677,7 @@ function runObj(o, i){
   setLive(o.cid, o.fab, x.obj, x.newKey);
   log(o, 'eng', 'Run ' + x.obj + '：已更新 ' + hx(x.newKey) + '，但驗證失敗');
   if (isTbl(x)){ x.st = 'Fail'; x.exp = x.newKey; x.note = '資料表已更新但驗證失敗；資料表不提供還原，請人工確認'; return no(x.obj + ' 已更新但驗證失敗；資料表不提供還原，請人工確認'); }
-  if (S.nextR === 'Fail'){ x.st = 'RestoreFail'; x.exp = x.newKey; x.note = '驗證失敗，自動還原也失敗：線上仍是這次的內容'; log(o, 'sys', x.obj + ' 自動還原到這次執行前的內容失敗，線上仍是 ' + hx(x.newKey)); return no(x.obj + ' 驗證失敗，自動還原也失敗；請再按還原'); }
+  if (S.nextR === 'Fail'){ x.st = 'RestoreFail'; x.exp = x.newKey; x.undo = true; x.note = '驗證失敗，自動還原也失敗：線上仍是這次的內容'; log(o, 'sys', x.obj + ' 自動還原到這次執行前的內容失敗，線上仍是 ' + hx(x.newKey)); return no(x.obj + ' 驗證失敗，自動還原也失敗；請再按還原'); }
   setLive(o.cid, o.fab, x.obj, x.before); x.st = 'Fail'; x.exp = x.before; x.note = '驗證失敗，已自動還原到這次執行前的內容';
   log(o, 'sys', x.obj + ' 驗證失敗，立即自動還原到這次執行前的內容 ' + (x.before === null ? '（原本沒有，已移除）' : hx(x.before)));
   return no(x.obj + ' 驗證失敗，已自動還原到這次執行前的內容；修正後可以再按 Run');
@@ -710,6 +711,12 @@ function restoreObj(o, i){
 }
 function doRestore(o, x){
   if (S.nextR === 'Fail'){ x.st = 'RestoreFail'; x.note = '還原失敗，線上內容沒有改變'; log(o, 'sys', x.obj + ' 還原失敗（DBA API 回傳錯誤），線上仍是 ' + hx(liveOf(o.cid, o.fab, x.obj))); return no(x.obj + ' 還原失敗，線上沒有改變；可以再按還原'); }
+  if (x.undo){
+    /* 補做失敗的自動還原：回到「這次執行前」的內容（和自動還原的目標相同），不是整輪的還原基準 */
+    setLive(o.cid, o.fab, x.obj, x.before); x.st = 'Fail'; x.exp = x.before; x.undo = false; x.hold = false; x.ap = null; x.note = '驗證失敗，已還原到這次執行前的內容';
+    log(o, 'sys', x.obj + ' 還原到這次執行前的內容 ' + (x.before === null ? '（原本沒有，已移除）' : hx(x.before)) + '；修正後可以再執行');
+    return ok(x.obj + ' 已還原到這次執行前的內容');
+  }
   setLive(o.cid, o.fab, x.obj, x.baseline); x.st = 'Restored'; x.exp = x.baseline; x.hold = false; x.ap = null; x.note = '';
   log(o, 'sys', x.obj + ' 還原：平台帶入本輪還原基準 ' + baseTxt(o, x) + (x.from && x.from !== o.id ? '（單號 ' + x.from + ' 第一次變更前）' : '') + '，線上內容等於基準');
   return ok(x.obj + ' 已還原到基準');
@@ -1049,7 +1056,7 @@ function impactHtml(path){
   const own = fb => Object.keys(files).concat(Object.keys(e.chg)).some(p => p !== path && p.indexOf(seg[0] + '/' + fb + '/') === 0 && objName(p) === obj);
   let h = '<div class="impact"><b>會影響哪些廠 ' + sop('事實來自線上') + '</b><ul>';
   fabs.forEach(fb => {
-    if (seg[1] === 'ALL' && own(fb)){ h += '<li><span class="mono">' + fb + '</span><span class="sub">有自己的 /' + seg[0] + '/' + fb + '/ 版本，這份不會套用</span></li>'; return; }
+    if (seg[1] === 'ALL' && own(fb)){ h += '<li><span class="mono">' + fb + '</span><span class="sub">有自己的 /' + seg[0] + '/' + fb + '/ 版本。開單時兩份都會列出，只能選一份</span></li>'; return; }
     const L = liveOf(e.cid, fb, obj), d = L ? diffLines(src(L), t) : null;
     h += '<li><span class="mono">' + fb + '</span>' + (L === null ? '<span>線上還沒有 ' + obj + '，會新建</span>' :
       (d.every(z => z[0] === ' ') ? '<span>和線上相同</span>' : '<span>和線上 ' + chipH(L) + ' 差 ' + DLN(d.filter(z => z[0] === '+').length, d.filter(z => z[0] === '-').length) + ' 行</span>')) +
@@ -1155,7 +1162,7 @@ function openHtml(){
   if (st2){
     b3 += '<div class="field"><label for="f-tag">Tag</label><select id="f-tag" data-bind="tag"><option value="">請選擇</option>' + Object.keys(tagsOf(f.cid)).sort(cmpTag).map(t => '<option value="' + t + '"' + (t === f.tag ? ' selected' : '') + '>' + TL(t) + '</option>').join('') + '</select><span class="sub">M 開頭是正式版（master），D 開頭是開發版（develop）</span>' +
       '<p class="sub">沒有合適的 Tag？<button class="link" type="button" data-do="tofiles">到「檔案與 MR」上傳</button>，MR 合併後會有新的 Tag。</p>' +
-      (f.tag && f.tag[0] === 'D' && f.purpose === 'keep' ? (S.mrule === 'block' ? '<p class="errline">正式上線只能用 M 開頭的 Tag。請改選 master 的 Tag，或勾選「這是 PI Run」。</p>' : '<p class="warnline">這是 develop branch 的 Tag。目前是緩衝期，可以正式上線，但會記在單子上，主管簽核時會看到；之後會改成擋下。</p>') : '') + '</div>';
+      (f.tag && f.tag[0] === 'D' && f.purpose === 'keep' ? (S.mrule === 'block' ? '<p class="errline">正式上線只能用 M 開頭的 Tag。請改選 master 的 Tag，或把目的改成「PI Run（測完還原）」。</p>' : '<p class="warnline">這是 develop branch 的 Tag。目前是緩衝期，可以正式上線，但會記在單子上，主管簽核時會看到；之後會改成擋下。</p>') : '') + '</div>';
   }
   let b4 = '';
   if (st3){
@@ -1303,7 +1310,7 @@ function layerHtml(){
         '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="closeDo"' + (closeReady(m) ? '' : ' disabled') + '>確認結案</button></footer></div></div>';
     } else if (m.kind === 'hold'){
       const x = o.objs[m.i], L = liveOf(o.cid, o.fab, x.obj);
-      const three = [['本輪還原基準', x.baseline, x.baseline === null ? '原本沒有這個物件' : '單號 ' + x.from + ' 第一次變更前'], ['這張單部署的內容', x.newKey, 'Tag ' + o.tag], ['目前線上', L, '沒有經過這張單的修改']];
+      const three = [x.undo ? ['這次執行前（還原目標）', x.before, x.before === null ? '原本沒有這個物件' : '驗證失敗，要回到這次執行前'] : ['本輪還原基準', x.baseline, x.baseline === null ? '原本沒有這個物件' : '單號 ' + x.from + ' 第一次變更前'], ['這張單部署的內容', x.newKey, 'Tag ' + o.tag], ['目前線上', L, '沒有經過這張單的修改']];
       const d = diffLines(src(x.exp), src(L));
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="還原前發現線上被改過"><header><b>還原前發現線上被改過 · ' + o.fab + ' · ' + x.obj + ' ' + sop('例外也走流程') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
         '<div class="cands">' + three.map(c => '<div class="cand' + (c[0] === '目前線上' ? ' on' : '') + '"><span class="cmain"><b>' + c[0] + '</b><span class="mono">' + hashOf(c[1]) + '</span><em>' + c[2] + '</em></span></div>').join('') + '</div>' +
@@ -1410,10 +1417,16 @@ function act(name, arg){
   else if (name === 'eddrop'){ const e = edState(); delete e.chg[e.cur]; if (e.seen) delete e.seen[e.cur]; if (e.revert) delete e.revert[e.cur]; if (!edFiles()[e.cur]) e.cur = ''; }
   else if (name === 'mrsubmit'){
     const e = edState(), chg = edChanged(), c = {};
-    chg.forEach(p => { c[p] = e.chg[p]; });
-    const m = {id:++S.mseq, cid:e.cid, branch:e.branch, base:edBase(), chg:c, msg:e.msg.trim(), st:'review', tag:'', urg:!!e.urg, by:ROLE.eng, rev:'', revert:Object.assign({}, e.revert || {})};
-    S.mrs.unshift(m); S.ed = {cid:e.cid, branch:'', chg:{}, cur:'', msg:'', up:''};
-    r = ok('已用你的身分 commit，並建立 MR !' + m.id + ' 到 ' + m.branch + (m.urg ? '，等主管審核（緊急修正）' : '，等 GitLab 審查'));
+    if (S.role !== 'eng') r = no('上傳和送 MR 由工程師操作');
+    else if (!e.branch || !chg.length) r = no('請先選 branch 並上傳檔案');
+    else if (!chg.every(edReady)) r = no('還有檔案沒通過檢查，或還沒確認差異和影響範圍');
+    else if (!(e.msg || '').trim()) r = no('請寫 Commit 說明');
+    else {
+      chg.forEach(p => { c[p] = e.chg[p]; });
+      const m = {id:++S.mseq, cid:e.cid, branch:e.branch, base:edBase(), chg:c, msg:e.msg.trim(), st:'review', tag:'', urg:!!e.urg, by:ROLE.eng, rev:'', revert:Object.assign({}, e.revert || {})};
+      S.mrs.unshift(m); S.ed = {cid:e.cid, branch:'', chg:{}, cur:'', msg:'', up:''};
+      r = ok('已用你的身分 commit，並建立 MR !' + m.id + ' 到 ' + m.branch + (m.urg ? '，等主管審核（緊急修正）' : '，等 GitLab 審查'));
+    }
   }
   else if (name === 'mrmerge'){
     const m = S.mrs.filter(x => String(x.id) === arg)[0], base = tagsOf(m.cid)[latestTag(m.cid, m.branch) || m.base] || {}, files = Object.assign({}, base);
@@ -1443,7 +1456,8 @@ function act(name, arg){
   else if (name === 'rborder'){ const cps = cpList(o.cid, o.fab); S.modal = {kind:'rbo', id:o.id, cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
   else if (name === 'rbocreate'){
     const m = S.modal, src0 = order(m.id), items = rbItems(src0).filter(z => !z.why).reverse();
-    if (!m.cp) r = no('請選擇 Change Platform 單');
+    if (S.role !== 'eng') r = no('退版單由工程師開立');
+    else if (!m.cp) r = no('請選擇 Change Platform 單');
     else if (!items.length) r = no('沒有可以退版的物件');
     else {
       const id = String(++S.seq), no2 = {id:id, day:S.day, type:'程式物件', purpose:'rollback', cid:src0.cid, fab:src0.fab, tag:'部署前備份', cp:m.cp, sign:'待簽核', closed:false, log:[], src:null, dkeep:false, from:src0.id,
@@ -1459,7 +1473,8 @@ function act(name, arg){
   }
   else if (name === 'rbcreate'){
     const m = S.modal, r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), files = tagsOf(m.cid)[r0.prev.tag] || {};
-    if (!m.cp){ r = no('請選擇 Change Platform 單'); }
+    if (S.role !== 'eng'){ r = no('退版單由工程師開立'); }
+    else if (!m.cp){ r = no('請選擇 Change Platform 單'); }
     else if (m.exc && (!m.target || !m.reason.trim())){ r = no('請選擇要退回的版本並填寫原因'); }
     else {
       const tgt = m.exc && m.target === 'rec' ? {key:r0.key, tag:r0.tag, order:r0.order} : r0.prev, files2 = tagsOf(m.cid)[tgt.tag] || {};
@@ -1535,7 +1550,7 @@ document.addEventListener('change', e => {
   if (!b) return;
   if (b === 'cid'){ f.cid = t.value; f.fab = ''; f.cp = ''; f.tag = ''; f.files = []; }
   else if (b === 'fab'){ f.fab = t.value; f.cp = ''; f.tag = ''; f.files = []; }
-  else if (b === 'cp') f.cp = t.value;
+  else if (b === 'cp'){ f.cp = t.value; if (f.tag) f.files = f.files.filter(p => fileCheck(f, p)[0] !== 0); }
   else if (b === 'purpose') f.purpose = t.value;
   else if (b === 'tag'){ f.tag = t.value; f.files = []; }
   else if (b === 'dir' || b === 'file'){ (b === 'dir' ? (() => { filesFor(f).filter(x => x.indexOf(t.value) === 0 && fileCheck(f, x)[0] !== 0).forEach(x => { const i = f.files.indexOf(x); if (t.checked && i < 0) f.files.push(x); if (!t.checked && i >= 0) f.files.splice(i, 1); }); }) : (() => { const i = f.files.indexOf(t.value); if (t.checked && i < 0) f.files.push(t.value); if (!t.checked && i >= 0) f.files.splice(i, 1); }))(); f.files = tablesFirst(f, f.files); }
