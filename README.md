@@ -1,28 +1,35 @@
-# Auto DDL 離線版原型
+# Auto DDL 改版原型（離線版）
 
-這是「Auto DDL 物件執行版」的離線打包，不需要網路，也不需要安裝任何東西。
-畫面上的所有資料都放在 `data.js`，替換成公司內部資料即可使用。
+Auto DDL 改版的原型：把部署 stored procedure 的 SOP 做進系統。
+這是離線版，不需要網路，也不需要安裝任何東西。畫面上的所有資料都放在 `data.js`，替換成公司內部資料即可使用。
+
+**第一次看這個專案，或要接續討論，請先讀 [`HANDOFF.md`](HANDOFF.md)。**
 
 ## 檔案
 
 | 檔案 | 用途 |
 |---|---|
+| `HANDOFF.md` | 交接總覽：現況、文件地圖、下一個題目、待確認的事。 |
 | `DISCUSSION.md` | 團隊討論清單：已經決定的事、需要一起決定的事。 |
+| `docs/` | 背景與既定事實、SOP 規則清單、決定紀錄、目前的畫面與按鈕、程式地圖、外部檢視的紀錄。 |
 | `index.html` | 原型本體。直接用瀏覽器開啟。（`index.html?embed=1` 是給簡報用的嵌入模式。） |
 | `data.js` | 資料檔，目前是虛構的範例資料。 |
 | `data.template.js` | 最小資料範本：一個系統、一個廠、一個物件。 |
 | `slides/` | 改版簡報（17 頁）。開啟 `slides/index.html`，詳見下方「簡報」。 |
 | `fonts/` | 英文字型（Host Grotesk、EB Garamond、JetBrains Mono，皆為 SIL OFL 授權）。中文使用電腦內建的微軟正黑體、新細明體。 |
+| `tests/` | 自動測試（需要 Node.js 和 Playwright），見 `tests/README.md`。只是要看原型的話用不到。 |
 
 ## 使用方式
 
-1. 把整個資料夾複製到內部環境，四個項目要放在同一層。
+1. 把 `index.html`、`data.js`、`fonts/`、`slides/` 複製到內部環境，放在同一層。
 2. 用 Edge 或 Chrome（111 版以後）開啟 `index.html`。
-3. 右下角的「原型工具」工程師／主管身分、設定下一次 Run 的結果、模擬有人直接修改線上物件、把日期往後推一天、復原至初始狀態。
+3. 右下角的「原型工具」可以切換工程師／主管身分、指定下一次 Run 和還原的結果、模擬有人直接修改線上物件、把日期往後推一天、復原至初始狀態。
 
 注意：操作過程不會存檔，重新整理頁面就會回到 `data.js` 的初始狀態。
 
 ## 替換成公司資料
+
+> 這個 GitHub repo 是公開的。換成公司資料的 `data.js` 請只留在內部環境，**不要 commit 回這個 repo**。
 
 1. 把 `data.template.js` 另存成 `data.js`，取代原本的範例。
 2. 依照下方的結構填入資料。
@@ -116,7 +123,7 @@ window.AUTODDL_DATA = {
   - 平台是逐字比對文字，所以取出的格式要和 GitLab 檔案一致（例如有沒有 `CREATE OR REPLACE`、結尾的 `/`）。
   - 如果兩邊格式不同，請先統一，否則每個物件都會被判定為「有差異」或「流程外修改」。
 - **records**：從 Auto DDL 的歷史單據整理。目前的 Auto DDL 沒有部署前備份，所以 `prev` 可以先不填，畫面上就不會出現退版按鈕。
-- **changeTickets**：從 Change Platform 匯出各 CID、各廠還能用的單。
+- **changeTickets**：從 Change Platform 匯出各 CID、各廠還能用的單。要包含核准狀態（`status`）和核准的物件範圍（`objects`）；少了這兩個欄位，開單時不會出現這張單。
 - **orders**：可以先留空，在原型裡自己開單。
 
 ## 簡報
