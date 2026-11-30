@@ -7,9 +7,10 @@
 
 | 檔案 | 用途 |
 |---|---|
-| `index.html` | 原型本體。直接用瀏覽器開啟。 |
+| `index.html` | 原型本體。直接用瀏覽器開啟。（`index.html?embed=1` 是給簡報用的嵌入模式。） |
 | `data.js` | 資料檔，目前是虛構的範例資料。 |
 | `data.template.js` | 最小資料範本：一個系統、一個廠、一個物件。 |
+| `slides/` | 改版簡報（17 頁）。開啟 `slides/index.html`，詳見下方「簡報」。 |
 | `fonts/` | 英文字型（Host Grotesk、EB Garamond、JetBrains Mono，皆為 SIL OFL 授權）。中文使用電腦內建的微軟正黑體、新細明體。 |
 
 ## 使用方式
@@ -113,6 +114,29 @@ window.AUTODDL_DATA = {
 - **records**：從 Auto DDL 的歷史單據整理。目前的 Auto DDL 沒有部署前備份，所以 `prev` 可以先不填，畫面上就不會出現退版按鈕。
 - **changeTickets**：從 Change Platform 匯出各 CID、各廠還能用的單。
 - **orders**：可以先留空，在原型裡自己開單。
+
+## 簡報
+
+`slides/index.html` 是改版說明簡報，同樣離線可用。用方向鍵、空白鍵、滑鼠滾輪或左右滑動換頁。
+
+- **投影片上的文字**全部在 `slides/content.js`：標題、說明、待決定事項等等，改完重新整理即可。
+- **操作示範頁的畫面不是截圖**，而是直接載入上一層的 `index.html`，讀同一份 `data.js`。所以把 `data.js` 換成公司資料後，簡報裡的系統、物件、版本、單號也會跟著換。
+- 每一頁示範用 `scene` 指定要顯示的畫面，平台會從資料裡自動挑一筆適合的來示範。要指定某一筆，在 `params` 填入，例如 `params: { order: "9020" }` 或 `params: { cid: "C1234" }`。
+- 如果資料裡找不到可以示範的情境，畫面會顯示「這份資料裡找不到…可以示範的情境」，補上對應的資料即可。
+
+| scene | 顯示的畫面 | 需要的資料 | 可以框出的位置（mark） |
+|---|---|---|---|
+| `upload` | 上傳新版：影響範圍、差異、確認 | 任一 CID 有 M 或 D Tag | `impact`、`diff`、`confirm` |
+| `old` | 上傳舊檔被擋下 | 某個 Major 檔案在較舊的 Tag 裡內容不同 | `block`、`revert` |
+| `mr` | 緊急修正的 MR 等主管審 | 同 `upload` | `review` |
+| `open` | 開單四步與執行順序 | 某廠有今天執行的 CP 單，且 M Tag 有和線上不同的檔案 | `cp`、`tree`、`order` |
+| `sign` | 主管簽核 | 一張待簽核的單 | `next`、`diff` |
+| `order` | 單子執行中 | 一張已簽核、未結案的單（預設挑物件最多的） | `next`、`fail`、`run` |
+| `blocked` | 就緒檢查擋下 | 一張已簽核、還有物件沒 Success 的單 | `block`、`exit` |
+| `log` | 單子的紀錄 | 一張已簽核、至少兩個物件沒 Success 的單 | `skip` |
+| `version` | 版本現況 | 任何版本紀錄 | `rollback`、`drift` |
+| `rollback` | 退回部署前備份 | 某物件的版本紀錄有 `prev`，且線上沒有流程外修改 | `target`、`cp` |
+| `exception` | 流程外修改的例外退版 | 某物件的版本紀錄有 `prev` | `choose`、`reason` |
 
 ## 原型的限制
 

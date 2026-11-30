@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Auto DDL 改版簡報</title>
+<script src="content.js"></script>
+<style>
+/* 字型：英文字型在 ../fonts；中文使用電腦內建字型 */
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/host-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/host-grotesk-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/host-grotesk-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/host-grotesk-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/eb-garamond-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/eb-garamond-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/jetbrains-mono-latin-600-normal.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+/* === FIXED STAGE（frontend-slides viewport-base.css 全文） === */
+/* ===========================================
+   FIXED 16:9 STAGE: MANDATORY BASE STYLES
+   Include this ENTIRE file in every presentation.
+   Slides are authored at 1920×1080 and scaled as a whole.
+   =========================================== */
+
+/* 1. Lock the browser viewport */
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+
+/* 2. Full-window deck viewport */
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+
+/* 3. Fixed 16:9 design canvas.
+   JavaScript sets transform: translate(...) scale(...). */
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+
+/* 4. Slides stack inside the fixed stage.
+   Content must be laid out at 1920×1080, not reflowed per device. */
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+
+/* 5. Keep media inside authored slide bounds */
+img,
+video,
+canvas,
+svg {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+/* 6. Presentation chrome stays outside the slide design system */
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+
+/* 7. Print one fixed-size slide per page */
+@media print {
+    html,
+    body {
+        width: 1920px;
+        height: auto;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .deck-viewport {
+        position: static;
+        overflow: visible;
+        background: #fff;
+    }
+
+    .deck-stage {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        background: none;
+    }
+
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+
+    .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+
+    .deck-controls {
+        display: none !important;
+    }
+}
+
+/* 8. Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+
+/* === THEME：帳冊（和 Auto DDL 介面同一套） === */
+:root{--stage-bg:#EFE6D8;--slide-bg:#FBF4EA;--paper:#FBF4EA;--panel:#F2EBE2;--ink:#000;--ink2:#393939;--quiet:#525151;--rule:#DCD5CC;--wine:#7A1F33;--turn:#EEDCD8;--ok:#2C6340;--ok-bg:#E3EEDF;--no:#A3341B;--no-bg:#F8E2DA;
+--serif:'EB Garamond','Noto Serif TC','PMingLiU','新細明體',serif;--sans:'Host Grotesk','Microsoft JhengHei','微軟正黑體','Noto Sans TC',sans-serif;--mono:'JetBrains Mono',monospace;--ease:cubic-bezier(.16,1,.3,1)}
+.slide{color:var(--ink);font-family:var(--sans)}
+/* === 帳冊紙：橫線＋紅色邊線 === */
+.lines{position:absolute;inset:0;background-image:repeating-linear-gradient(transparent 0 63px,var(--rule) 63px 64px);opacity:.5}
+.margin{position:absolute;left:84px;top:0;bottom:0;width:2px;background:#7A1F3355}
+.kick{display:block;font:600 28px var(--sans);color:var(--wine);margin-bottom:14px}
+h1,h2{font-family:var(--serif);font-weight:500;letter-spacing:-.01em}
+/* === 封面 === */
+.cover .top{position:absolute;left:150px;top:96px;font:500 26px var(--sans);color:var(--quiet);display:flex;align-items:center;gap:18px}
+.logo{width:36px;height:36px;border-radius:8px;background:var(--wine);box-shadow:inset 0 0 0 9px var(--wine),inset 0 0 0 11px var(--paper)}
+.cover h1{position:absolute;left:150px;top:290px;font-size:136px;line-height:1.08}
+.cover .lead{position:absolute;left:154px;top:600px;font:400 42px/1.5 var(--sans);color:var(--ink2)}
+.stamps{position:absolute;left:150px;top:770px;display:flex;gap:16px}
+.stamps span{padding:16px 30px;border-radius:999px;font:600 30px var(--sans);background:var(--ok-bg);color:var(--ok)}
+.stamps span.now{background:var(--wine);color:#FCFCFD}.stamps span.todo{background:transparent;color:var(--quiet);box-shadow:inset 0 0 0 2px var(--rule)}
+.seal{position:absolute;right:210px;top:560px;width:300px;height:300px;border:5px solid var(--wine);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--wine);font:600 48px/1.2 'Noto Serif TC',serif;opacity:0;transform:rotate(-12deg) scale(1.4);transition:all .5s var(--ease) .9s}
+.seal small{font:400 22px var(--mono);margin-top:8px}
+.slide.visible .seal{opacity:.88;transform:rotate(-12deg) scale(1)}
+.end h1{top:330px}.end .lead{top:650px}
+/* === 問題頁 === */
+.statement .kick,.divider .kick{position:absolute;left:150px;top:140px}
+.big{position:absolute;left:150px;top:200px;font-size:96px;line-height:1.15}
+.fab-pair{position:absolute;left:150px;top:560px;display:flex;align-items:center;gap:48px}
+.fab{width:420px;padding:30px 36px;border-radius:12px;background:var(--panel)}
+.fab .fl{font:500 26px var(--sans);color:var(--quiet)}.fab b{display:block;font:500 120px/1 var(--serif);margin:10px 0}.fab em{font:400 28px var(--sans);font-style:normal;color:var(--ink2)}
+.fab.bad{background:var(--no-bg)}.fab.bad b,.fab.bad em{color:var(--no)}
+.arrow{font:600 34px var(--sans);color:var(--quiet)}
+.foot{position:absolute;left:150px;bottom:110px;font:500 36px var(--sans);color:var(--wine)}
+/* === 章節頁 === */
+.huge{position:absolute;left:150px;top:260px;font-size:120px;line-height:1.1}
+.divider .lead{position:absolute;left:154px;top:620px;font:400 34px var(--sans);color:var(--quiet)}
+/* === 一般標題列 === */
+.slide header{position:absolute;left:150px;top:80px;right:150px}
+.slide header h2{font-size:72px;line-height:1.1}
+/* === 原則 === */
+.pgrid{position:absolute;left:150px;right:150px;top:400px;display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.pc{background:var(--panel);border-radius:12px;padding:30px 34px;min-height:250px}
+.pc i{font:500 40px var(--serif);font-style:normal;color:var(--wine)}.pc h4{font:600 36px/1.3 var(--sans);margin:8px 0 10px}.pc p{font:400 26px/1.5 var(--sans);color:var(--ink2)}
+/* === 一張單的一生 === */
+.track{position:absolute;left:150px;right:150px;top:400px;display:grid;grid-template-columns:repeat(5,1fr);gap:20px}
+.track:before{content:"";position:absolute;left:40px;right:40px;top:40px;height:4px;background:var(--rule)}
+.st{position:relative}.st .dot{display:flex;width:82px;height:82px;border-radius:50%;background:var(--wine);color:#FCFCFD;align-items:center;justify-content:center;font:500 40px var(--serif)}
+.st h4{font:500 52px var(--serif);margin:24px 0 6px}.st .who{display:inline-block;padding:4px 16px;border-radius:999px;background:var(--ok-bg);color:var(--ok);font:600 24px var(--sans)}.st p{font:400 27px/1.5 var(--sans);color:var(--ink2);margin-top:14px}
+.life .foot{bottom:120px}
+/* === 操作示範：截圖＋編號說明 === */
+.stage-row{position:absolute;left:150px;right:120px;top:260px;bottom:70px;display:flex;gap:64px;align-items:center}
+.shot{position:relative;flex:none;border-radius:12px;box-shadow:0 30px 60px -30px #3a2a1a66,0 0 0 1px var(--rule);background:var(--panel)}
+.shot img{width:100%;height:100%;border-radius:12px;display:block;max-width:none;max-height:none}
+.hl{position:absolute;border:4px solid var(--wine);border-radius:10px;opacity:0;transform:scale(1.06);transition:all .5s var(--ease);transition-delay:calc(.7s + var(--d)*.25s)}
+.num{position:absolute;width:52px;height:52px;border-radius:50%;background:var(--wine);color:#FCFCFD;font:500 30px/52px var(--serif);text-align:center;opacity:0;transform:scale(.4);transition:all .45s var(--ease);transition-delay:calc(.7s + var(--d)*.25s);box-shadow:0 0 0 5px var(--paper)}
+.slide.visible .hl,.slide.visible .num{opacity:1;transform:none}
+.notes{list-style:none;display:grid;gap:40px;flex:1;min-width:0}
+.notes li{display:grid;grid-template-columns:64px 1fr;gap:20px;align-items:start}
+.notes li>b{width:56px;height:56px;border-radius:50%;background:var(--wine);color:#FCFCFD;font:500 32px/56px var(--serif);text-align:center}
+.notes h4{font:600 36px/1.3 var(--sans)}.notes p{font:400 28px/1.5 var(--sans);color:var(--ink2);margin-top:6px}
+.duo{position:absolute;left:150px;right:150px;top:280px;display:grid;grid-template-columns:1fr 1fr;gap:60px}
+.duo figure{display:flex;flex-direction:column;gap:28px;align-items:flex-start}
+.duo figcaption{font:400 28px/1.5 var(--sans);color:var(--ink2)}.duo figcaption b{display:block;font:600 36px var(--sans);color:var(--ink);margin-bottom:4px}
+
+.notes li.plain>b{background:transparent;color:var(--wine);box-shadow:inset 0 0 0 3px var(--wine)}
+.stack .stage-row{flex-direction:column;align-items:flex-start;top:300px;gap:80px}
+.stack .notes{grid-template-columns:repeat(3,1fr);width:100%;gap:40px}
+/* === 待決定 === */
+.ql{position:absolute;left:150px;right:200px;top:330px;list-style:none;display:grid;gap:22px}
+.ql li{display:flex;align-items:center;gap:28px;font:500 38px/1.4 var(--sans);padding:22px 30px;background:var(--panel);border-radius:12px}
+.ql b{flex:none;width:58px;height:58px;border-radius:50%;box-shadow:inset 0 0 0 3px var(--wine);color:var(--wine);font:500 32px/58px var(--serif);text-align:center}
+/* === 進場動畫 === */
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s var(--ease),transform .7s var(--ease);transition-delay:calc(.08s + var(--d,0)*.1s)}
+.slide.visible .reveal{opacity:1;transform:none}
+header .reveal:nth-child(2){--d:1}
+/* === 簡報控制列（在投影片外） === */
+.deck-controls{opacity:.25;transition:opacity .3s;display:flex;gap:10px;align-items:center;font:500 15px var(--sans);color:#525151;background:#FBF4EAee;padding:8px 14px;border-radius:999px;box-shadow:0 0 0 1px #DCD5CC}
+.deck-controls:hover,.deck-controls:focus-within{opacity:1}
+.deck-controls button{border:0;background:transparent;font:inherit;color:#000;cursor:pointer;padding:6px 10px;border-radius:8px;min-width:40px;min-height:36px}
+.deck-controls button:hover{background:#F2EBE2}.deck-controls button:focus-visible{outline:2px solid #7A1F33}
+.progress{position:fixed;left:0;top:0;height:4px;background:#7A1F33;z-index:1000;transition:width .4s var(--ease)}
+
+/* === 即時畫面：iframe 載入 ../index.html，依內容自動縮放 === */
+.shot{overflow:hidden}
+.shot iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;background:var(--paper)}
+.shot .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:500 26px var(--sans);color:var(--quiet)}
+.shot.ready .loading{display:none}
+.notes li.plain>b{background:transparent;color:var(--wine);box-shadow:inset 0 0 0 3px var(--wine)}
+.stack .stage-row{flex-direction:column;align-items:flex-start;top:300px;gap:80px}
+.stack .notes{grid-template-columns:repeat(3,1fr);width:100%;gap:40px}
+.duo figure .shot{flex:none}
+</style></head><body>
+<div class="progress" id="progress"></div>
+<div class="deck-viewport"><main class="deck-stage" id="deckStage"></main></div>
+<nav class="deck-controls" aria-label="簡報控制"><button id="prev" aria-label="上一頁">←</button><span id="count" aria-live="polite"></span><button id="next" aria-label="下一頁">→</button></nav>
+<script>
+/* === 依 content.js 產生投影片 === */
+(() => {
+const D = window.DECK, E = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]), BR = s => E(s).replace(/\n/g, '<br>');
+if (!D){ document.body.innerHTML = '<p style="padding:24px;font:16px sans-serif">找不到 content.js</p>'; return; }
+document.title = D.title || document.title;
+const paper = '<div class="lines"></div><div class="margin"></div>';
+let SID = 0; const SHOTS = {};
+const shot = (scene, params, marks, box) => { const id = 's' + (++SID); SHOTS[id] = {scene:scene, params:params || {}, marks:marks, box:box}; return '<div class="shot reveal" id="' + id + '" style="width:' + box[0] + 'px;height:' + box[1] + 'px"><div class="loading">載入畫面中…</div></div>'; };
+const notes = list => { let n = 0; return '<ol class="notes">' + list.map((x, i) => { const lab = x.mark ? ++n : ''; return '<li class="reveal' + (lab ? '' : ' plain') + '" style="--d:' + i + '"><b>' + (lab || '•') + '</b><div><h4>' + E(x.title) + '</h4><p>' + E(x.text) + '</p></div></li>'; }).join('') + '</ol>'; };
+const head = s => '<header><span class="kick reveal">' + E(s.kicker || '') + '</span><h2 class="reveal">' + BR(s.title) + '</h2></header>';
+const R = {
+  cover:s => '<section class="slide cover">' + paper + '<div class="top reveal"><b class="logo"></b>' + E(s.top || '') + '</div><h1 class="reveal">' + BR(s.title) + '</h1><p class="lead reveal">' + E(s.lead || '') + '</p>' +
+    '<div class="stamps">' + (s.stamps || []).map((t, i) => '<span class="reveal' + (i === s.current ? ' now' : i > s.current ? ' todo' : '') + '" style="--d:' + i + '">' + (i < s.current ? '✓ ' : '') + E(t) + '</span>').join('') + '</div>' +
+    (s.seal ? '<div class="seal">' + E(s.seal[0]) + '<small>' + E(s.seal[1] || '') + '</small></div>' : '') + '</section>',
+  statement:s => '<section class="slide statement">' + paper + '<span class="kick reveal">' + E(s.kicker) + '</span><h2 class="big reveal">' + BR(s.title) + '</h2><div class="fab-pair">' +
+    '<div class="fab reveal" style="--d:0"><span class="fl">' + E(s.left.label) + '</span><b>' + E(s.left.value) + '</b><em>' + E(s.left.note) + '</em></div><div class="arrow reveal" style="--d:1">' + E(s.arrow) + '</div>' +
+    '<div class="fab bad reveal" style="--d:2"><span class="fl">' + E(s.right.label) + '</span><b>' + E(s.right.value) + '</b><em>' + E(s.right.note) + '</em></div></div><p class="foot reveal">' + E(s.foot) + '</p></section>',
+  principles:s => '<section class="slide principles">' + paper + head(s) + '<div class="pgrid">' + s.items.map((x, i) => '<div class="pc reveal" style="--d:' + i + '"><i>' + String(i + 1).padStart(2, '0') + '</i><h4>' + E(x[0]) + '</h4><p>' + E(x[1]) + '</p></div>').join('') + '</div></section>',
+  life:s => '<section class="slide life">' + paper + head(s) + '<div class="track">' + s.steps.map((x, i) => '<div class="st reveal" style="--d:' + i + '"><span class="dot">' + (i + 1) + '</span><h4>' + E(x[0]) + '</h4><span class="who">' + E(x[1]) + '</span><p>' + E(x[2]) + '</p></div>').join('') + '</div><p class="foot reveal">' + E(s.foot) + '</p></section>',
+  divider:s => '<section class="slide divider">' + paper + '<span class="kick reveal">' + E(s.kicker) + '</span><h2 class="huge reveal">' + BR(s.title) + '</h2><p class="lead reveal">' + E(s.lead || '') + '</p></section>',
+  demo:s => '<section class="slide demo' + (s.stack ? ' stack' : '') + '">' + paper + head(s) + '<div class="stage-row">' + shot(s.scene, s.params, s.notes.filter(x => x.mark).map(x => x.mark), s.box || [1080, 700]) + notes(s.notes) + '</div></section>',
+  duo:s => '<section class="slide demo">' + paper + head(s) + '<div class="duo">' + s.items.map(x => '<figure>' + shot(x.scene, x.params, x.marks || [], x.box || [820, 520]) + '<figcaption class="reveal"><b>' + E(x.title) + '</b>' + E(x.text) + '</figcaption></figure>').join('') + '</div></section>',
+  list:s => '<section class="slide open-q">' + paper + head(s) + '<ol class="ql">' + s.items.map((q, i) => '<li class="reveal" style="--d:' + i + '"><b>' + (i + 1) + '</b>' + E(q) + '</li>').join('') + '</ol></section>',
+  end:s => '<section class="slide cover end">' + paper + '<h1 class="reveal">' + BR(s.title) + '</h1><p class="lead reveal">' + E(s.lead || '') + '</p>' + (s.seal ? '<div class="seal">' + E(s.seal[0]) + '<small>' + E(s.seal[1] || '') + '</small></div>' : '') + '</section>'
+};
+document.getElementById('deckStage').innerHTML = D.slides.map(s => (R[s.type] || R.divider)(s)).join('');
+
+/* === 即時畫面：每個 .shot 放一個 iframe，載入 ../index.html?embed=1 後告訴它要顯示哪個情境 === */
+const FRAMES = [];
+Object.keys(SHOTS).forEach(id => {
+  const host = document.getElementById(id), f = document.createElement('iframe'), cfg = SHOTS[id];
+  f.src = '../index.html?embed=1'; f.width = 1360; f.height = 900; f.title = '原型畫面：' + cfg.scene; f.tabIndex = -1;
+  host.appendChild(f); FRAMES.push({id:id, f:f, cfg:cfg, host:host});
+});
+addEventListener('message', e => {
+  const m = e.data || {}, fr = FRAMES.filter(x => x.f.contentWindow === e.source)[0];
+  if (!fr) return;
+  if (m.type === 'autoddl-ready') e.source.postMessage({type:'autoddl-scene', id:fr.id, scene:fr.cfg.scene, params:fr.cfg.params, marks:fr.cfg.marks}, '*');
+  if (m.type === 'autoddl-scene'){
+    const r = m.rect, bw = fr.cfg.box[0], bh = fr.cfg.box[1], k = Math.min(bw / r.w, bh / r.h, 1.6);
+    fr.host.style.width = Math.round(r.w * k) + 'px'; fr.host.style.height = Math.round(r.h * k) + 'px';
+    fr.f.style.width = m.docW + 'px'; fr.f.style.height = Math.max(m.docH, r.y + r.h) + 'px';
+    fr.f.style.transform = 'scale(' + k + ') translate(' + (-r.x) + 'px,' + (-r.y) + 'px)';
+    fr.host.classList.add('ready'); reveal();
+  }
+});
+function reveal(){ FRAMES.forEach(x => { const on = !!x.host.closest('.slide.visible'); try { x.f.contentWindow.postMessage({type:'autoddl-reveal', on:on}, '*'); } catch (e) {} }); }
+
+/* === 簡報控制器：縮放舞台、鍵盤／滾輪／滑動切換、頁碼 === */
+class SlidePresentation{
+ constructor(){this.slides=[...document.querySelectorAll('.slide')];this.i=0;this.stage=document.getElementById('deckStage');this.count=document.getElementById('count');this.bar=document.getElementById('progress');
+  this.scale();addEventListener('resize',()=>this.scale());
+  document.addEventListener('keydown',e=>{if(['ArrowRight','ArrowDown','PageDown',' '].includes(e.key)){e.preventDefault();this.go(this.i+1)}if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();this.go(this.i-1)}if(e.key==='Home')this.go(0);if(e.key==='End')this.go(this.slides.length-1)});
+  let lock=0;addEventListener('wheel',e=>{const t=Date.now();if(t-lock<700||Math.abs(e.deltaY)<30)return;lock=t;this.go(this.i+(e.deltaY>0?1:-1))},{passive:true});
+  let sx=null;addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});addEventListener('touchend',e=>{if(sx===null)return;const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>50)this.go(this.i+(dx<0?1:-1));sx=null},{passive:true});
+  document.getElementById('prev').onclick=()=>this.go(this.i-1);document.getElementById('next').onclick=()=>this.go(this.i+1);
+  const h=parseInt(location.hash.slice(1));this.go(isNaN(h)?0:h-1)}
+ scale(){const k=Math.min(innerWidth/1920,innerHeight/1080);this.stage.style.transform=`translate(${(innerWidth-1920*k)/2}px,${(innerHeight-1080*k)/2}px) scale(${k})`}
+ go(n){n=Math.max(0,Math.min(n,this.slides.length-1));this.slides.forEach((s,j)=>{s.classList.toggle('active',j===n);if(j!==n)s.classList.remove('visible')});
+  const s=this.slides[n];requestAnimationFrame(()=>requestAnimationFrame(()=>{s.classList.add('visible');reveal()}));this.i=n;this.count.textContent=(n+1)+' / '+this.slides.length;this.bar.style.width=((n+1)/this.slides.length*100)+'%';try{history.replaceState(null,'','#'+(n+1))}catch(e){}}
+}
+new SlidePresentation();
+})();
+</script></body></html>

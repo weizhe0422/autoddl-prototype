@@ -392,6 +392,16 @@ input[type=text]{border-radius:8px;border:1px solid var(--ink2);background:var(-
 .cfoot .why{margin-right:auto;align-self:center}
 #rb-reason{width:100%}
 @media (max-width:700px){.cands{grid-template-columns:1fr}}
+
+/* 投影片嵌入模式 */
+.embed .tools-btn,.embed .toast{display:none!important}
+.embed body{overflow:hidden}
+.embed-iso .main{padding:0 0 0 70px;max-width:none}
+.embed-iso .shell,.embed-iso .main{display:block}
+.mk-box{position:absolute;border:4px solid #7A1F33;border-radius:10px;pointer-events:none;opacity:0;transform:scale(1.05);transition:all .5s cubic-bezier(.16,1,.3,1);transition-delay:calc(.3s + var(--d)*.25s);z-index:50}
+.mk-num{position:absolute;width:48px;height:48px;border-radius:50%;background:#7A1F33;color:#FCFCFD;font:500 26px/48px "EB Garamond",serif;text-align:center;box-shadow:0 0 0 4px #FBF4EA;opacity:0;transform:scale(.4);transition:all .45s cubic-bezier(.16,1,.3,1);transition-delay:calc(.3s + var(--d)*.25s);z-index:51}
+.mk-on .mk-box,.mk-on .mk-num{opacity:1;transform:none}
+.embed-empty{padding:40px;font:20px/1.6 sans-serif;color:#525151}
 </style>
 </head>
 <body>
@@ -1067,7 +1077,7 @@ function layerHtml(){
           '<div class="cands">' + cand.map(c => { const d = diffLines(src(L), src(c[2])), n = d.filter(z => z[0] !== ' ').length, sel = m.target === c[0];
             return '<label class="cand' + (c[0] === 'live' ? ' dis' : '') + (sel ? ' on' : '') + '">' + (c[0] === 'live' ? '<span class="cbx">●</span>' : '<input type="radio" name="rbt" data-bind="rbt" value="' + c[0] + '"' + (sel ? ' checked' : '') + '>') +
               '<span class="cmain"><b>' + c[1] + '</b><span class="mono">' + hashOf(c[2]) + '</span><em>' + c[3] + '</em><em>' + (c[0] === 'live' ? '這是現在的內容，退版前會完整存檔' : '和線上差 ' + n + ' 行') + '</em></span></label>'; }).join('') + '</div>' +
-          '<div class="field"><label for="rb-reason">退版原因（必填，主管簽核時會看到）</label><input type="text" id="rb-reason" data-bind="rbreason" value="' + esc(m.reason) + '" placeholder="例如：F12 計費異常，流程外修改原因不明，先回到 M2.3.0.0"></div>' +
+          '<div class="field"><label for="rb-reason">退版原因（必填，主管簽核時會看到）</label><input type="text" id="rb-reason" data-bind="rbreason" value="' + esc(m.reason) + '" placeholder="例如：' + m.fab + ' 異常，流程外修改原因不明，先回到最後部署的版本"></div>' +
           '<div class="field"><span class="lb">Change Platform 單</span><div class="opts">' + (cps.length ? cps.map(c => '<label><input type="radio" name="rbcp" data-bind="rbcp" value="' + c.id + '"' + (m.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>').join('') : '<p class="empty">' + m.fab + ' 沒有可用的 Change Platform 單。</p>') + '</div></div>' +
           '<p class="sub">如果這次流程外修改是有意的，請另外到「檔案與 MR」把它上傳成新版，讓它回到正式流程。要回到比這些更早的版本，也是重新上傳那一版，走一次新的流程。</p></div>' +
           '<footer class="cfoot"><span class="why" id="rbwhy">' + (can ? '開單後送主管簽核。' : '請選擇版本、填寫原因和 Change Platform 單。') + '</span><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="rbcreate"' + (can ? '' : ' disabled') + '>開立例外退版單</button></footer></div></div>';
@@ -1130,7 +1140,9 @@ function layerHtml(){
   return h;
 }
 
+let FROZEN = false;
 function render(){
+  if (FROZEN) return;
   $('who').textContent = ROLE[S.role];
   document.body.classList.toggle('marks', !!S.marks);
   $('side').innerHTML = sideHtml();
@@ -1298,10 +1310,92 @@ document.addEventListener('change', e => {
   else if (b === 'tobj') S.tobj = t.value;
   render();
 });
+/* ================= 投影片嵌入模式：slides/ 會用 iframe 載入 index.html?embed=1，再用 postMessage 指定要顯示的畫面 ================= */
+const EMBED = /[?&]embed=1/.test(location.search);
+const SCENES = (() => {
+  const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  const rowsOf = () => $$('#detail .objt tbody tr:not(.sub-row)');
+  const pickOrder = (p, test) => (p.order && order(String(p.order))) || S.orders.filter(test).sort((a, b) => b.objs.length - a.objs.length)[0] || null;
+  const showOrder = (o, role) => { S.role = role || 'eng'; S.page = 'list'; S.flt = 'all'; S.sel = o.id; };
+  const txt = k => src(k).join('\n');
+  /* 找到可以上傳的情境：回傳 {cid, branch, base, files} */
+  const editable = p => { for (const c of (p.cid ? [p.cid] : Object.keys(SYS))) for (const br of (p.branch ? [p.branch] : ['master', 'develop'])) { const b = latestTag(c, br); if (b) return {cid:c, branch:br, base:b, files:tagsOf(c)[b]}; } return null; };
+  const upload = (e, path, text) => { S.page = 'files'; S.ed = {cid:e.cid, branch:e.branch, chg:{}, cur:path, msg:'', up:path.split('/').slice(0, 2).join('/'), seen:{}, revert:{}}; S.ed.chg[path] = text; };
+  const majorFile = (files, p) => p.path || Object.keys(files).filter(q => q.indexOf('MAJOR/') === 0 && ['PROCEDURE', 'FUNCTION', 'VIEW'].indexOf(kindOfContent(files[q])) >= 0).sort((a, b) => (b.indexOf('/ALL/') > 0) - (a.indexOf('/ALL/') > 0))[0];
+  const findOld = p => { for (const c of (p.cid ? [p.cid] : Object.keys(SYS))) for (const br of ['develop', 'master']) { const base = latestTag(c, br); if (!base) continue; const all = tagsOf(c), bf = all[base];
+      for (const t of Object.keys(all).filter(x => cmpTag(x, base) < 0).sort(cmpTag).reverse()) for (const q of Object.keys(all[t])) { if (q.indexOf('MAJOR/') !== 0 || !bf[q]) continue; if (txt(all[t][q]) !== txt(bf[q])) return {cid:c, branch:br, base:base, files:bf, path:q, text:txt(all[t][q])}; } } return null; };
+  const rbTarget = (p, wantDrift) => { for (const c of (p.cid ? [p.cid] : Object.keys(S.rec))) for (const f of Object.keys(S.rec[c] || {})) for (const ob of Object.keys(S.rec[c][f])) { const r = S.rec[c][f][ob];
+      if (p.fab && p.fab !== f) continue; if (p.obj && p.obj !== ob) continue;
+      if (r && r.prev && !holder(c, f, ob, null) && kindOfContent(r.prev.key) !== 'TABLE' && (wantDrift === undefined || drifted(c, f, ob) === wantDrift)) return [c, f, ob]; } return null; };
+  const MK = '-- 線上直接修改（原型模擬）';
+  const tamper = (c, f, ob) => { const k = liveOf(c, f, ob); if (k && txt(k).indexOf(MK) < 0) setLive(c, f, ob, intern(txt(k) + '\n' + MK)); };
+  return {
+    order:p => { const o = pickOrder(p, x => !x.closed && x.sign === '已簽核'); if (!o) return null; showOrder(o);
+      return {focus:'#detail', marks:{next:'#detail .next', fail:() => rowsOf().filter(r => r.querySelector('.st.Fail'))[0], run:() => { const w = rowsOf().filter(r => r.querySelector('.st.Wait')); const r = w[w.length - 1] || w[0]; return r && r.querySelector('.rowacts'); }}}; },
+    sign:p => { const o = pickOrder(p, x => !x.closed && x.sign === '待簽核'); if (!o) return null; showOrder(o, 'mgr');
+      return {focus:'#detail', marks:{next:'#detail .next', diff:'#detail .objt .link'}}; },
+    open:p => { for (const c of (p.cid ? [p.cid] : Object.keys(SYS))) for (const f of SYS[c].fabs) { const cp = (CP[c] || []).filter(x => x.fab === f && x.day === S.day)[0]; if (!cp) continue;
+        for (const t of Object.keys(tagsOf(c)).filter(x => x[0] === 'M').sort(cmpTag).reverse()) { const form = {type:'Major', cid:c, fab:f, cp:cp.id, purpose:'keep', tag:t, files:[]}; const ok2 = filesFor(form).filter(x => fileCheck(form, x)[0] !== 0); if (!ok2.length) continue;
+          form.files = ok2.filter((x, i) => ok2.map(objName).indexOf(objName(x)) === i).reverse(); S.form = form; S.page = 'major';
+          return {focus:'.wizard', marks:{cp:() => $$('.wizard .wstep')[1], tree:'.wizard .tree', order:'.wizard .planlist'}}; } } return null; },
+    upload:p => { const e = editable(p); if (!e) return null; const path = majorFile(e.files, p); if (!path) return null;
+      upload(e, path, txt(e.files[path]) + '\n' + (p.change || '-- 這次修改（示意）'));
+      return {focus:'.card.ed', marks:{impact:'.card.ed .impact', diff:'.card.ed pre.diff', confirm:'.card.ed .pitog'}}; },
+    old:p => { const e = findOld(p); if (!e) return null; upload(e, e.path, e.text);
+      return {focus:'.card.ed', marks:{block:'.card.ed .checks li.x', revert:'.card.ed .pitog.warn'}}; },
+    mr:p => { const e = editable(p); if (!e) return null; const path = majorFile(e.files, p); if (!path) return null;
+      upload(e, path, txt(e.files[path]) + '\n-- 這次修改（示意）'); S.ed.seen[path] = true; S.ed.urg = true; S.ed.msg = p.message || '緊急修正（示意）'; act('mrsubmit'); S.role = 'mgr'; S.toast = null;
+      return {focus:() => $$('section.card').filter(s => (s.querySelector('h2') || {}).textContent === 'MR')[0], marks:{review:'.rowacts'}}; },
+    blocked:p => { const o = pickOrder(p, x => !x.closed && x.sign === '已簽核' && x.objs.some(y => y.st !== 'Success')); if (!o) return null; showOrder(o);
+      const i = o.objs.findIndex(y => y.st !== 'Success'); tamper(o.cid, o.fab, o.objs[i].obj); act('run', String(i)); S.toast = null;
+      return {focus:'#detail', marks:{block:'#detail .box', exit:'#detail .box .acts'}}; },
+    log:p => { const o = pickOrder(p, x => !x.closed && x.sign === '已簽核' && x.objs.filter(y => y.st !== 'Success').length >= 2); if (!o) return null; showOrder(o);
+      const pend = o.objs.map((y, i) => [y, i]).filter(z => z[0].st !== 'Success'); act('run', String(pend[pend.length - 1][1])); act('log'); S.toast = null;
+      return {focus:'.modal', marks:{skip:() => $$('.modal li').filter(l => l.textContent.indexOf('未照開單順序') >= 0)[0]}}; },
+    version:p => { const t = rbTarget(p); S.page = 'ver'; S.vcid = (t && t[0]) || p.cid || S.vcid;
+      return {focus:'main', marks:{rollback:'main .btn.rb', drift:'main .pill.no'}}; },
+    rollback:p => { const t = rbTarget(p, false); if (!t) return null; S.page = 'ver'; S.vcid = t[0]; act('rbopen', t.join('|'));
+      return {focus:'.modal', marks:{target:'.rbpair .to', cp:'.modal .opts'}}; },
+    exception:p => { let t = rbTarget(p, true); if (!t){ t = rbTarget(p, false); if (!t) return null; tamper(t[0], t[1], t[2]); } S.page = 'ver'; S.vcid = t[0]; act('rbopen', t.join('|'));
+      return {focus:'.modal', marks:{choose:'.cands', reason:() => (document.getElementById('rb-reason') || {}).parentNode}}; }
+  };
+})();
+function isolate(el){
+  document.body.classList.add('embed-iso');
+  let n = el;
+  while (n && n !== document.body){ const p = n.parentNode; Array.prototype.forEach.call(p.children, c => { if (c !== n && c.tagName !== 'SCRIPT') c.style.display = 'none'; }); if (p !== document.body){ p.style.display = 'block'; p.style.maxWidth = 'none'; } n = p; }
+  if (!el.closest('.modal-bg')) el.style.width = '1180px';
+  const bg = el.closest('.modal-bg'); if (bg){ bg.style.position = 'static'; bg.style.background = 'transparent'; bg.style.padding = '0 0 0 70px'; bg.style.display = 'block'; el.style.maxHeight = 'none'; el.style.margin = '0'; el.style.width = '780px'; el.style.maxWidth = 'none'; }
+}
+function runScene(msg){
+  S = initState(); S.tools = false; S.toast = null;
+  const def = SCENES[msg.scene], res = def ? def(msg.params || {}) : null;
+  S.toast = null; render();
+  const reply = d => parent.postMessage(Object.assign({type:'autoddl-scene', id:msg.id}, d), '*');
+  if (!res){ document.body.innerHTML = '<div class="embed-empty">這份資料裡找不到「' + esc(msg.scene) + '」可以示範的情境</div>'; const r = document.body.firstChild.getBoundingClientRect(); reply({rect:{x:r.left, y:r.top, w:r.width, h:r.height}, docW:document.documentElement.scrollWidth, docH:document.documentElement.scrollHeight}); return; }
+  const get = s => typeof s === 'function' ? s() : document.querySelector(s);
+  const focus = get(res.focus) || document.getElementById('main');
+  clearTimeout(tt); FROZEN = true;
+  isolate(focus);
+  requestAnimationFrame(() => {
+    const fr = focus.getBoundingClientRect(), sx = scrollX, sy = scrollY;
+    (msg.marks || []).forEach((key, i) => { const el = res.marks[key] ? get(res.marks[key]) : null; if (!el) return; const r = el.getBoundingClientRect();
+      const box = document.createElement('div'); box.className = 'mk-box'; box.style.cssText = 'left:' + (r.left + sx - 6) + 'px;top:' + (r.top + sy - 6) + 'px;width:' + (r.width + 12) + 'px;height:' + (r.height + 12) + 'px;--d:' + i;
+      const nb = document.createElement('b'); nb.className = 'mk-num'; nb.textContent = i + 1; nb.style.cssText = 'left:' + (r.left + sx - 64) + 'px;top:' + (r.top + sy + r.height / 2 - 24) + 'px;--d:' + i;
+      document.body.appendChild(box); document.body.appendChild(nb); });
+    reply({rect:{x:fr.left + sx - 70, y:fr.top + sy, w:fr.width + 70, h:fr.height}, docW:document.documentElement.scrollWidth, docH:document.documentElement.scrollHeight});
+  });
+}
+if (EMBED){
+  document.documentElement.classList.add('embed');
+  addEventListener('message', e => { const m = e.data || {}; if (m.type === 'autoddl-scene') (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => runScene(m)); if (m.type === 'autoddl-reveal') document.body.classList.toggle('mk-on', !!m.on); });
+  parent.postMessage({type:'autoddl-ready'}, '*');
+}
+
 function start(saved){ S = saved && saved.v === VERSION && Array.isArray(saved.orders) && saved.live ? saved : initState(); render(); }
 const hot = window.claude && window.claude.hot;
 if (hot && hot.snapshot) hot.snapshot(() => S);
-if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : null);
+if (EMBED) { S = initState(); } else if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : null);
 })();
 </script>
 </body>
