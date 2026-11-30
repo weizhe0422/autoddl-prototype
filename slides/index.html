@@ -273,7 +273,7 @@ document.getElementById('deckStage').innerHTML = D.slides.map(s => (R[s.type] ||
 const FRAMES = [];
 Object.keys(SHOTS).forEach(id => {
   const host = document.getElementById(id), f = document.createElement('iframe'), cfg = SHOTS[id];
-  f.src = '../index.html?embed=1'; f.width = 1360; f.height = 900; f.title = '原型畫面：' + cfg.scene; f.tabIndex = -1;
+  f.src = (D.app || '../index.html') + '?embed=1'; f.width = 1360; f.height = 900; f.title = '原型畫面：' + cfg.scene; f.tabIndex = -1;
   host.appendChild(f); FRAMES.push({id:id, f:f, cfg:cfg, host:host});
 });
 addEventListener('message', e => {

@@ -12,6 +12,7 @@
  */
 window.DECK = {
   title: "Auto DDL 改版簡報",
+  app: "../index.html",               // 原型的位置（相對於這個資料夾），一般不用改
   slides: [
     { type: "cover",
       top: "Auto DDL 改版說明 · 2026/11",
