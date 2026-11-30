@@ -19,7 +19,7 @@ const L = require('./lib');
   await U.has(/執行成功/, '照「下一步」可以執行物件');
 
   await U.step('打開版本現況', async () => { await p.getByRole('button', {name:'版本現況'}).click(); await p.selectOption('#v-cid', 'C5678'); });
-  await U.has(/退回部署前備份/, '版本現況：有部署前備份的物件可以退版');
+  await U.has(/部署前備份是流程外版本，需要先決定|退回部署前備份/, '版本現況：有部署前備份的物件提供退版入口（流程外備份要走例外）');
 
   await U.step('模擬有人直接修改線上', async () => {
     await p.getByRole('button', {name:'原型工具'}).click();
