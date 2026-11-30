@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-skin="sunny">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Auto DDL（離線版）</title>
 <script src="data.js"></script>
 <style>
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/host-grotesk-latin-800-normal.woff2) format('woff2')}
 /* 字型：英文字型隨附在 fonts/；中文使用電腦內建字型（微軟正黑體、新細明體等） */
 @font-face{font-family:'Host Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/host-grotesk-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'Host Grotesk';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/host-grotesk-latin-500-normal.woff2) format('woff2')}
@@ -406,6 +407,79 @@ input[type=text]{border-radius:8px;border:1px solid var(--ink2);background:var(-
 .dln{cursor:help}
 [title]{cursor:help}
 button[title],a[title]{cursor:pointer}
+
+/* ===================== 亮黃風格（data-skin="sunny"）=====================
+   白底、黃色只用在按鈕與「輪到你」，標題用 Host Grotesk 最粗字重，圓角卡片、膠囊按鈕 */
+:root[data-skin="sunny"]{
+  --bg:#FFFFFF; --card:#F7F6F6; --raise:#FFFFFF; --ink:#201F20; --ink2:#494949; --quiet:#606060; --rule:#E0E0DF; --hair:#E0E0DF;
+  --brand:#FFC21A; --brand-ink:#201F20; --on-brand:#040404; --brand-soft:#FFF4D6; --turn:#F7E2B8;
+  --ok:#1F6B3A; --ok-soft:#E4F2E8; --no:#B3261E; --no-soft:#FBE4E2; --wait:#7A4E00; --wait-soft:#FCEFD2;
+  --sop:#201F20; --sop-soft:#F7E2B8;
+  --serif:"Host Grotesk","Microsoft JhengHei","微軟正黑體","Noto Sans TC",sans-serif;
+  --sans:"Host Grotesk","Microsoft JhengHei","微軟正黑體","Noto Sans TC",sans-serif;
+}
+:root[data-skin="sunny"] html,:root[data-skin="sunny"] body{background:#FFFFFF}
+[data-skin="sunny"] h1,[data-skin="sunny"] h2,[data-skin="sunny"] h3,[data-skin="sunny"] .ph h1,[data-skin="sunny"] .card h2,[data-skin="sunny"] .wstep h3,[data-skin="sunny"] .dhead h2{font-family:var(--sans);font-weight:800!important;letter-spacing:-.02em}
+[data-skin="sunny"] .ph h1{font-size:clamp(40px,4.4vw,64px);line-height:1.02}
+[data-skin="sunny"] .card h2{font-size:24px}
+[data-skin="sunny"] .dhead h2{font-size:30px!important}
+[data-skin="sunny"] .next p{font:600 18px/1.45 var(--sans)}
+[data-skin="sunny"] .plansum b,[data-skin="sunny"] .ordh b,[data-skin="sunny"] .impact b,[data-skin="sunny"] .dhd,[data-skin="sunny"] .modal header b{font-family:var(--sans);font-weight:800}
+/* 頁首白底、導覽列反白深色 */
+[data-skin="sunny"] .top{background:#FFFFFF;min-height:76px}
+[data-skin="sunny"] .top b{font:800 26px/1 var(--sans);letter-spacing:-.03em}
+[data-skin="sunny"] .top .logo{border-radius:50%;background:#FFC21A;box-shadow:none}
+[data-skin="sunny"] .side{background:#141314}
+[data-skin="sunny"] .side .nl{color:#D9D8D8;border-radius:9999px}
+[data-skin="sunny"] .side .nl:hover{background:#2A292A;color:#FCFCFD}
+[data-skin="sunny"] .side .nl[aria-current="page"]{background:#FCFCFD;color:#141314;box-shadow:none}
+[data-skin="sunny"] .side .nl .n{background:#FFC21A;color:#040404}
+[data-skin="sunny"] .side .nl .n.q{background:#F7E2B8;color:#040404}
+[data-skin="sunny"] .side .na2{border:0;background:#FFC21A;color:#040404;border-radius:9999px;padding:10px 20px;font-weight:700}
+[data-skin="sunny"] .side .na2:hover{background:#FFD24D}
+[data-skin="sunny"] .side .na2[aria-current="page"]{background:#FCFCFD;color:#141314}
+/* 卡片：平面、圓角 16 */
+[data-skin="sunny"] .card,[data-skin="sunny"] .wstep,[data-skin="sunny"] .kpi{border-radius:16px;box-shadow:none;background:#F7F6F6}
+[data-skin="sunny"] .wstep.locked{background:#FFFFFF;box-shadow:inset 0 0 0 1px #E0E0DF}
+[data-skin="sunny"] .next{border-radius:16px;background:#FFFFFF;box-shadow:inset 0 0 0 1px #E0E0DF}
+[data-skin="sunny"] .next.mine{background:#F7E2B8;box-shadow:none;border:0}
+[data-skin="sunny"] .next.mine .nlab{color:#201F20}
+[data-skin="sunny"] .impact,[data-skin="sunny"] .opts label,[data-skin="sunny"] .cand,[data-skin="sunny"] .rbpair>div:not(.ar){border-radius:16px!important}
+/* 按鈕：膠囊 */
+[data-skin="sunny"] .btn{border-radius:9999px;border:1.5px solid #201F20;color:#201F20;font-weight:700;padding:9px 18px}
+[data-skin="sunny"] .btn.sm{padding:5px 13px}
+[data-skin="sunny"] .btn:hover:not(:disabled){background:#F7F6F6}
+[data-skin="sunny"] .btn.go{background:#FFC21A;border-color:#FFC21A;color:#040404}
+[data-skin="sunny"] .btn.go:hover:not(:disabled){background:#FFD24D;border-color:#FFD24D}
+[data-skin="sunny"] .btn:disabled{border-color:#E0E0DF;color:#8A8A89;background:transparent}
+[data-skin="sunny"] .btn.go:disabled{background:#F7F6F6;border-color:#F7F6F6;color:#8A8A89}
+[data-skin="sunny"] .btn.block{padding:13px}
+[data-skin="sunny"] .chip{border-radius:9999px}
+[data-skin="sunny"] .chip[aria-pressed="true"]{background:#141314;color:#FCFCFD;border-color:#141314}
+[data-skin="sunny"] select,[data-skin="sunny"] input[type=search],[data-skin="sunny"] input[type=text]{border-radius:12px!important;border:1.5px solid #CFCFCE!important;background:#FFFFFF!important}
+[data-skin="sunny"] select:focus,[data-skin="sunny"] input:focus{border-color:#201F20!important}
+[data-skin="sunny"] :focus-visible{outline:3px solid #201F20;outline-offset:2px}
+[data-skin="sunny"] ::selection{background:#FFC21A;color:#040404}
+[data-skin="sunny"] input[type=checkbox],[data-skin="sunny"] input[type=radio]{accent-color:#201F20}
+[data-skin="sunny"] .opts label:has(input:checked),[data-skin="sunny"] .cand.on{border-color:#201F20!important;box-shadow:inset 0 0 0 1px #201F20;background:#FFF4D6}
+[data-skin="sunny"] .pitog:has(input:checked){border-color:#201F20;background:#FFF4D6}
+/* 進度列：目前階段黃底 */
+[data-skin="sunny"] .stages li{border-radius:9999px}
+[data-skin="sunny"] .stages li.now{background:#FFC21A;border-color:#FFC21A;color:#040404}
+[data-skin="sunny"] .stages li.now b{background:#040404;color:#FFC21A}
+[data-skin="sunny"] .stages li.done b{color:#FFFFFF}
+[data-skin="sunny"] .wstep header b{background:#141314;color:#FFFFFF}
+[data-skin="sunny"] .wstep.done header b{background:#FFC21A;color:#040404}
+/* 表格：選取列用暖黃 */
+[data-skin="sunny"] tbody tr:nth-child(odd) td{background:#FFFFFF}
+[data-skin="sunny"] tr.sel td,[data-skin="sunny"] tr.sel:hover td{background:#F7E2B8}
+[data-skin="sunny"] tr.sel td:first-child{box-shadow:inset 4px 0 0 #201F20}
+[data-skin="sunny"] .link{text-decoration-color:#201F20}
+[data-skin="sunny"] .sop{background:#F7E2B8;color:#201F20}
+[data-skin="sunny"] .modal{border-radius:16px;background:#FFFFFF}
+[data-skin="sunny"] .efile.on{background:#F7E2B8;box-shadow:inset 3px 0 0 #201F20}
+[data-skin="sunny"] .ord{font-family:var(--sans);font-weight:800}
+tr.row td:nth-child(3),tr.row td:nth-child(4){white-space:nowrap}
 </style>
 </head>
 <body>
@@ -786,7 +860,7 @@ function listHtml(){
   h += '<div class="tbl"><table><thead><tr><th>日期</th><th>單號</th><th>類型</th><th>目的</th><th>CID</th><th>Tag</th><th>Fab</th><th>成功</th></tr></thead><tbody>';
   rows.forEach(o => {
     const s = succ(o), n = o.objs.length, st = stageOf(o);
-    h += '<tr class="row' + (o.id === S.sel ? ' sel' : '') + '" data-do="select" data-arg="' + o.id + '"><td class="mono nowrap">' + dl(o.day, true) + '</td><td class="mono"><button class="link mono" type="button" data-do="select" data-arg="' + o.id + '">' + o.id + '</button></td><td>' + o.type + '</td><td class="nowrap">' + PN(o.purpose) +
+    h += '<tr class="row' + (o.id === S.sel ? ' sel' : '') + '" data-do="select" data-arg="' + o.id + '"><td class="mono nowrap">' + dl(o.day, true) + '</td><td class="mono"><button class="link mono" type="button" data-do="select" data-arg="' + o.id + '">' + o.id + '</button></td><td>' + kindsOf(o.objs) + '</td><td class="nowrap">' + PN(o.purpose) +
       '</td><td class="mono">' + o.cid + '</td><td class="mono">' + o.tag + '</td><td class="mono">' + o.fab + '</td><td class="cnt' + (s === n ? ' done' : '') + '">' + s + '/' + n + (st === -2 ? ' <span class="pill no">已駁回</span>' : (st === 5 ? ' <span class="pill na">已結案</span>' : '')) + '</td></tr>';
   });
   h += '</tbody></table></div></section>';
@@ -1155,6 +1229,7 @@ function layerHtml(){
       '<select data-bind="tfab" aria-label="廠區">' + sys.fabs.map(f => '<option' + (f === S.tfab ? ' selected' : '') + '>' + f + '</option>').join('') + '</select>' +
       '<select data-bind="tobj" aria-label="物件">' + objs.map(o => '<option' + (o === S.tobj ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button class="btn" type="button" data-do="tamper">直接修改</button></div>' +
       '<span class="sub">正式上線使用 D Tag</span><div class="row seg">' + [['warn', '提醒（緩衝期）'], ['block', '擋下（之後）']].map(k => '<button type="button" data-do="mrule" data-arg="' + k[0] + '" aria-pressed="' + (S.mrule === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
+      '<span class="sub">介面風格</span><div class="row seg">' + [['sunny', '亮黃'], ['ledger', '帳冊']].map(k => '<button type="button" data-do="skin" data-arg="' + k[0] + '" aria-pressed="' + (document.documentElement.getAttribute('data-skin') === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
       '<span class="sub">畫面標示</span><div class="row seg"><button type="button" data-do="marks" aria-pressed="' + S.marks + '">標出 SOP 檢查</button></div>' +
       '<div class="row"><button class="btn warn" type="button" data-do="reset">復原至初始狀態</button></div></section>';
   }
@@ -1272,6 +1347,7 @@ function act(name, arg){
   else if (name === 'role'){ S.role = arg; toast(); }
   else if (name === 'next') S.next = arg;
   else if (name === 'marks') S.marks = !S.marks;
+  else if (name === 'skin') document.documentElement.setAttribute('data-skin', arg);
   else if (name === 'mrule') S.mrule = arg;
   else if (name === 'tick'){ S.day++; r = ok('日期前進到 ' + dl(S.day)); }
   else if (name === 'tamper'){ const k = liveOf(S.tcid, S.tfab, S.tobj), MK = '-- 線上直接修改（原型模擬）'; if (!k || src(k).join('\n').indexOf(MK) >= 0) r = no('這個物件已經被直接修改過了'); else { setLive(S.tcid, S.tfab, S.tobj, intern(src(k).join('\n') + '\n' + MK)); r = ok('有人直接修改了 ' + S.tfab + ' 的 ' + S.tobj); } }
@@ -1409,7 +1485,7 @@ function runScene(msg){
   });
 }
 if (EMBED){
-  document.documentElement.classList.add('embed');
+  document.documentElement.classList.add('embed'); document.documentElement.setAttribute('data-skin', 'ledger');
   addEventListener('message', e => { const m = e.data || {}; if (m.type === 'autoddl-scene') (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => runScene(m)); if (m.type === 'autoddl-reveal') document.body.classList.toggle('mk-on', !!m.on); });
   parent.postMessage({type:'autoddl-ready'}, '*');
 }
