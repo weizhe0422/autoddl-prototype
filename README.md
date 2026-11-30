@@ -13,6 +13,7 @@ Auto DDL 改版的原型：把部署 stored procedure 的 SOP 做進系統。
 | `DISCUSSION.md` | 團隊討論清單：已經決定的事、需要一起決定的事。 |
 | `docs/` | 背景與既定事實、SOP 規則清單、決定紀錄、目前的畫面與按鈕、程式地圖、外部檢視的紀錄。 |
 | `index.html` | 原型本體。直接用瀏覽器開啟。（`index.html?embed=1` 是給簡報用的嵌入模式。） |
+| `v2/` | 第二版介面原型：規則相同、只換畫面。開啟 `v2/index.html`，說明在 `v2/README.md`。 |
 | `data.js` | 資料檔，目前是虛構的範例資料。 |
 | `data.template.js` | 最小資料範本：一個系統、一個廠、一個物件。 |
 | `slides/` | 改版簡報（17 頁）。開啟 `slides/index.html`，詳見下方「簡報」。 |
