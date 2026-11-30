@@ -6,6 +6,7 @@
 <title>Auto DDL（離線版）</title>
 <script src="data.js"></script>
 <style>
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/eb-garamond-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format('woff2')}
@@ -574,6 +575,63 @@ tr.row td:nth-child(3),tr.row td:nth-child(4){white-space:nowrap}
 [data-skin="console"] .dl.a{background:#173A2C;color:#86E3AE}[data-skin="console"] .dl.d{background:#422327;color:#FF9E92}
 [data-skin="console"] .mk-box{border-color:#67E8F9}
 [data-skin="console"] .toast{background:#F1F3F4;color:#040404}
+
+/* ===================== 白底墨綠風格（data-skin="garden"）=====================
+   白底、黑色膠囊按鈕；墨綠只標示「輪到你」、目前階段與選取；標題 Host Grotesk，內文 EB Garamond 襯線字 */
+:root[data-skin="garden"]{
+  --bg:#FEFDFD; --card:#F5F4F4; --raise:#FEFDFD; --ink:#1A181A; --ink2:#464646; --quiet:#5D5D5D; --rule:#DFDEDE; --hair:#DFDEDE;
+  --brand:#0B0B0C; --brand-ink:#1F7A3D; --on-brand:#FCFCFD; --brand-soft:#E6F2EA; --turn:#E6F2EA;
+  --ok:#1F7A3D; --ok-soft:#E6F2EA; --no:#B3261E; --no-soft:#FBE4E2; --wait:#7A4E00; --wait-soft:#FBEFD6;
+  --sop:#1F7A3D; --sop-soft:#E6F2EA;
+  --serif:"Host Grotesk","Microsoft JhengHei","微軟正黑體",sans-serif;
+  --sans:"EB Garamond","Noto Serif TC","PMingLiU","新細明體",serif;
+}
+:root[data-skin="garden"] html,:root[data-skin="garden"] body{background:#FEFDFD}
+[data-skin="garden"] body{font-size:17px}
+[data-skin="garden"] h1,[data-skin="garden"] h2,[data-skin="garden"] h3,[data-skin="garden"] .ph h1,[data-skin="garden"] .card h2,[data-skin="garden"] .wstep h3,[data-skin="garden"] .dhead h2,[data-skin="garden"] .plansum b,[data-skin="garden"] .ordh b,[data-skin="garden"] .impact b,[data-skin="garden"] .dhd,[data-skin="garden"] .modal header b,[data-skin="garden"] .kpi b,[data-skin="garden"] .nlab,[data-skin="garden"] th,[data-skin="garden"] .btn,[data-skin="garden"] .chip,[data-skin="garden"] .side .nl,[data-skin="garden"] .side .na2,[data-skin="garden"] .stages li,[data-skin="garden"] .pill,[data-skin="garden"] .st{font-family:"Host Grotesk","Microsoft JhengHei","微軟正黑體",sans-serif}
+[data-skin="garden"] h1,[data-skin="garden"] h2,[data-skin="garden"] .ph h1,[data-skin="garden"] .card h2,[data-skin="garden"] .dhead h2,[data-skin="garden"] .wstep h3{font-weight:500!important;letter-spacing:-.025em}
+[data-skin="garden"] .ph h1{font-size:clamp(44px,5vw,74px);line-height:1}
+[data-skin="garden"] .next p{font:500 19px/1.45 var(--sans)}
+[data-skin="garden"] .top{background:#FEFDFD;min-height:76px}
+[data-skin="garden"] .top b{font:500 26px/1 "Host Grotesk",sans-serif;letter-spacing:-.03em}
+[data-skin="garden"] .top .logo{border-radius:50%;background:#1F7A3D;box-shadow:inset 0 0 0 8px #1F7A3D,inset 0 0 0 10px #FEFDFD}
+[data-skin="garden"] .side{background:#F5F4F4}
+[data-skin="garden"] .side .nl{border-radius:9999px;color:#464646}
+[data-skin="garden"] .side .nl[aria-current="page"]{background:#FEFDFD;color:#1A181A;box-shadow:inset 0 0 0 1.5px #1A181A}
+[data-skin="garden"] .side .nl .n{background:#1F7A3D;color:#FCFCFD}
+[data-skin="garden"] .side .na2{border:0;background:#0B0B0C;color:#FCFCFD;border-radius:9999px;padding:10px 20px}
+[data-skin="garden"] .side .na2:hover{background:#2B2A2B}
+[data-skin="garden"] .side .na2[aria-current="page"]{background:#1F7A3D}
+[data-skin="garden"] .card,[data-skin="garden"] .wstep,[data-skin="garden"] .kpi{border-radius:16px;background:#F5F4F4;box-shadow:inset 0 1px 3px rgba(26,24,26,.08)}
+[data-skin="garden"] .wstep.locked{background:#FEFDFD;box-shadow:inset 0 0 0 1px #DFDEDE}
+[data-skin="garden"] .next{border-radius:16px;background:#FEFDFD;box-shadow:inset 0 0 0 1px #DFDEDE}
+[data-skin="garden"] .next.mine{background:#E6F2EA;box-shadow:inset 0 0 0 1.5px #1F7A3D;border:0}
+[data-skin="garden"] .next.mine .nlab{color:#1F7A3D}
+[data-skin="garden"] .impact,[data-skin="garden"] .opts label,[data-skin="garden"] .cand,[data-skin="garden"] .pitog,[data-skin="garden"] .rbpair>div:not(.ar),[data-skin="garden"] .modal,[data-skin="garden"] pre.code{border-radius:16px!important}
+[data-skin="garden"] .btn{border-radius:9999px;border:1.5px solid #1A181A;color:#1A181A;font-weight:600;padding:9px 18px}
+[data-skin="garden"] .btn.sm{padding:5px 13px}
+[data-skin="garden"] .btn:hover:not(:disabled){background:#F5F4F4}
+[data-skin="garden"] .btn.go{background:#0B0B0C;border-color:#0B0B0C;color:#FCFCFD}
+[data-skin="garden"] .btn.go:hover:not(:disabled){background:#2B2A2B}
+[data-skin="garden"] .btn:disabled{border-color:#DFDEDE;color:#8C8B8B}
+[data-skin="garden"] .btn.go:disabled{background:#E9E8E8;border-color:#E9E8E8;color:#8C8B8B}
+[data-skin="garden"] .chip{border-radius:9999px}
+[data-skin="garden"] .chip[aria-pressed="true"]{background:#0B0B0C;border-color:#0B0B0C;color:#FCFCFD}
+[data-skin="garden"] select,[data-skin="garden"] input[type=search],[data-skin="garden"] input[type=text]{border-radius:12px!important;border:1.5px solid #C9C8C8!important;background:#FEFDFD!important;font-family:"Host Grotesk","Microsoft JhengHei",sans-serif}
+[data-skin="garden"] :focus-visible{outline:3px solid #1F7A3D;outline-offset:2px}
+[data-skin="garden"] ::selection{background:#1F7A3D;color:#FCFCFD}
+[data-skin="garden"] input[type=checkbox],[data-skin="garden"] input[type=radio]{accent-color:#1F7A3D}
+[data-skin="garden"] .opts label:has(input:checked),[data-skin="garden"] .cand.on,[data-skin="garden"] .pitog:has(input:checked){border-color:#1F7A3D!important;box-shadow:inset 0 0 0 1px #1F7A3D;background:#E6F2EA}
+[data-skin="garden"] .stages li{border-radius:9999px}
+[data-skin="garden"] .stages li.now{background:#1F7A3D;border-color:#1F7A3D;color:#FCFCFD}
+[data-skin="garden"] .stages li.now b{background:#FCFCFD;color:#1F7A3D}
+[data-skin="garden"] .wstep header b{background:#0B0B0C;color:#FCFCFD}
+[data-skin="garden"] .wstep.done header b{background:#1F7A3D;color:#FCFCFD}
+[data-skin="garden"] tbody tr:nth-child(odd) td{background:#FEFDFD}
+[data-skin="garden"] tr.sel td,[data-skin="garden"] tr.sel:hover td{background:#E6F2EA}
+[data-skin="garden"] tr.sel td:first-child{box-shadow:inset 4px 0 0 #1F7A3D}
+[data-skin="garden"] .link{text-decoration-color:#1F7A3D}
+[data-skin="garden"] .efile.on{background:#E6F2EA;box-shadow:inset 3px 0 0 #1F7A3D}
 </style>
 </head>
 <body>
@@ -1323,7 +1381,7 @@ function layerHtml(){
       '<select data-bind="tfab" aria-label="廠區">' + sys.fabs.map(f => '<option' + (f === S.tfab ? ' selected' : '') + '>' + f + '</option>').join('') + '</select>' +
       '<select data-bind="tobj" aria-label="物件">' + objs.map(o => '<option' + (o === S.tobj ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button class="btn" type="button" data-do="tamper">直接修改</button></div>' +
       '<span class="sub">正式上線使用 D Tag</span><div class="row seg">' + [['warn', '提醒（緩衝期）'], ['block', '擋下（之後）']].map(k => '<button type="button" data-do="mrule" data-arg="' + k[0] + '" aria-pressed="' + (S.mrule === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
-      '<span class="sub">介面風格</span><div class="row seg">' + [['sunny', '亮黃'], ['ledger', '帳冊'], ['console', '深色主控台']].map(k => '<button type="button" data-do="skin" data-arg="' + k[0] + '" aria-pressed="' + (document.documentElement.getAttribute('data-skin') === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
+      '<span class="sub">介面風格</span><div class="row seg">' + [['sunny', '亮黃'], ['ledger', '帳冊'], ['console', '深色主控台'], ['garden', '白底墨綠']].map(k => '<button type="button" data-do="skin" data-arg="' + k[0] + '" aria-pressed="' + (document.documentElement.getAttribute('data-skin') === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
       '<span class="sub">畫面標示</span><div class="row seg"><button type="button" data-do="marks" aria-pressed="' + S.marks + '">標出 SOP 檢查</button></div>' +
       '<div class="row"><button class="btn warn" type="button" data-do="reset">復原至初始狀態</button></div></section>';
   }
