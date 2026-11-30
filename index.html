@@ -1,16 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-skin="sunny">
+<html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Auto DDL（離線版）</title>
 <script src="data.js"></script>
 <style>
-@font-face{font-family:'EB Garamond';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/eb-garamond-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-latin-400-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-latin-500-normal.woff2) format('woff2')}
-@font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/ibm-plex-mono-latin-600-normal.woff2) format('woff2')}
-@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:800;font-display:swap;src:url(fonts/host-grotesk-latin-800-normal.woff2) format('woff2')}
 /* 字型：英文字型隨附在 fonts/；中文使用電腦內建字型（微軟正黑體、新細明體等） */
 @font-face{font-family:'Host Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/host-grotesk-latin-400-normal.woff2) format('woff2')}
 @font-face{font-family:'Host Grotesk';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/host-grotesk-latin-500-normal.woff2) format('woff2')}
@@ -412,226 +407,8 @@ input[type=text]{border-radius:8px;border:1px solid var(--ink2);background:var(-
 [title]{cursor:help}
 button[title],a[title]{cursor:pointer}
 
-/* ===================== 亮黃風格（data-skin="sunny"）=====================
-   白底、黃色只用在按鈕與「輪到你」，標題用 Host Grotesk 最粗字重，圓角卡片、膠囊按鈕 */
-:root[data-skin="sunny"]{
-  --bg:#FFFFFF; --card:#F7F6F6; --raise:#FFFFFF; --ink:#201F20; --ink2:#494949; --quiet:#606060; --rule:#E0E0DF; --hair:#E0E0DF;
-  --brand:#FFC21A; --brand-ink:#201F20; --on-brand:#040404; --brand-soft:#FFF4D6; --turn:#F7E2B8;
-  --ok:#1F6B3A; --ok-soft:#E4F2E8; --no:#B3261E; --no-soft:#FBE4E2; --wait:#7A4E00; --wait-soft:#FCEFD2;
-  --sop:#201F20; --sop-soft:#F7E2B8;
-  --serif:"Host Grotesk","Microsoft JhengHei","微軟正黑體","Noto Sans TC",sans-serif;
-  --sans:"Host Grotesk","Microsoft JhengHei","微軟正黑體","Noto Sans TC",sans-serif;
-}
-:root[data-skin="sunny"] html,:root[data-skin="sunny"] body{background:#FFFFFF}
-[data-skin="sunny"] h1,[data-skin="sunny"] h2,[data-skin="sunny"] h3,[data-skin="sunny"] .ph h1,[data-skin="sunny"] .card h2,[data-skin="sunny"] .wstep h3,[data-skin="sunny"] .dhead h2{font-family:var(--sans);font-weight:800!important;letter-spacing:-.02em}
-[data-skin="sunny"] .ph h1{font-size:clamp(40px,4.4vw,64px);line-height:1.02}
-[data-skin="sunny"] .card h2{font-size:24px}
-[data-skin="sunny"] .dhead h2{font-size:30px!important}
-[data-skin="sunny"] .next p{font:600 18px/1.45 var(--sans)}
-[data-skin="sunny"] .plansum b,[data-skin="sunny"] .ordh b,[data-skin="sunny"] .impact b,[data-skin="sunny"] .dhd,[data-skin="sunny"] .modal header b{font-family:var(--sans);font-weight:800}
-/* 頁首白底、導覽列反白深色 */
-[data-skin="sunny"] .top{background:#FFFFFF;min-height:76px}
-[data-skin="sunny"] .top b{font:800 26px/1 var(--sans);letter-spacing:-.03em}
-[data-skin="sunny"] .top .logo{border-radius:50%;background:#FFC21A;box-shadow:none}
-[data-skin="sunny"] .side{background:#141314}
-[data-skin="sunny"] .side .nl{color:#D9D8D8;border-radius:9999px}
-[data-skin="sunny"] .side .nl:hover{background:#2A292A;color:#FCFCFD}
-[data-skin="sunny"] .side .nl[aria-current="page"]{background:#FCFCFD;color:#141314;box-shadow:none}
-[data-skin="sunny"] .side .nl .n{background:#FFC21A;color:#040404}
-[data-skin="sunny"] .side .nl .n.q{background:#F7E2B8;color:#040404}
-[data-skin="sunny"] .side .na2{border:0;background:#FFC21A;color:#040404;border-radius:9999px;padding:10px 20px;font-weight:700}
-[data-skin="sunny"] .side .na2:hover{background:#FFD24D}
-[data-skin="sunny"] .side .na2[aria-current="page"]{background:#FCFCFD;color:#141314}
-/* 卡片：平面、圓角 16 */
-[data-skin="sunny"] .card,[data-skin="sunny"] .wstep,[data-skin="sunny"] .kpi{border-radius:16px;box-shadow:none;background:#F7F6F6}
-[data-skin="sunny"] .wstep.locked{background:#FFFFFF;box-shadow:inset 0 0 0 1px #E0E0DF}
-[data-skin="sunny"] .next{border-radius:16px;background:#FFFFFF;box-shadow:inset 0 0 0 1px #E0E0DF}
-[data-skin="sunny"] .next.mine{background:#F7E2B8;box-shadow:none;border:0}
-[data-skin="sunny"] .next.mine .nlab{color:#201F20}
-[data-skin="sunny"] .impact,[data-skin="sunny"] .opts label,[data-skin="sunny"] .cand,[data-skin="sunny"] .rbpair>div:not(.ar){border-radius:16px!important}
-/* 按鈕：膠囊 */
-[data-skin="sunny"] .btn{border-radius:9999px;border:1.5px solid #201F20;color:#201F20;font-weight:700;padding:9px 18px}
-[data-skin="sunny"] .btn.sm{padding:5px 13px}
-[data-skin="sunny"] .btn:hover:not(:disabled){background:#F7F6F6}
-[data-skin="sunny"] .btn.go{background:#FFC21A;border-color:#FFC21A;color:#040404}
-[data-skin="sunny"] .btn.go:hover:not(:disabled){background:#FFD24D;border-color:#FFD24D}
-[data-skin="sunny"] .btn:disabled{border-color:#E0E0DF;color:#8A8A89;background:transparent}
-[data-skin="sunny"] .btn.go:disabled{background:#F7F6F6;border-color:#F7F6F6;color:#8A8A89}
-[data-skin="sunny"] .btn.block{padding:13px}
-[data-skin="sunny"] .chip{border-radius:9999px}
-[data-skin="sunny"] .chip[aria-pressed="true"]{background:#141314;color:#FCFCFD;border-color:#141314}
-[data-skin="sunny"] select,[data-skin="sunny"] input[type=search],[data-skin="sunny"] input[type=text]{border-radius:12px!important;border:1.5px solid #CFCFCE!important;background:#FFFFFF!important}
-[data-skin="sunny"] select:focus,[data-skin="sunny"] input:focus{border-color:#201F20!important}
-[data-skin="sunny"] :focus-visible{outline:3px solid #201F20;outline-offset:2px}
-[data-skin="sunny"] ::selection{background:#FFC21A;color:#040404}
-[data-skin="sunny"] input[type=checkbox],[data-skin="sunny"] input[type=radio]{accent-color:#201F20}
-[data-skin="sunny"] .opts label:has(input:checked),[data-skin="sunny"] .cand.on{border-color:#201F20!important;box-shadow:inset 0 0 0 1px #201F20;background:#FFF4D6}
-[data-skin="sunny"] .pitog:has(input:checked){border-color:#201F20;background:#FFF4D6}
-/* 進度列：目前階段黃底 */
-[data-skin="sunny"] .stages li{border-radius:9999px}
-[data-skin="sunny"] .stages li.now{background:#FFC21A;border-color:#FFC21A;color:#040404}
-[data-skin="sunny"] .stages li.now b{background:#040404;color:#FFC21A}
-[data-skin="sunny"] .stages li.done b{color:#FFFFFF}
-[data-skin="sunny"] .wstep header b{background:#141314;color:#FFFFFF}
-[data-skin="sunny"] .wstep.done header b{background:#FFC21A;color:#040404}
-/* 表格：選取列用暖黃 */
-[data-skin="sunny"] tbody tr:nth-child(odd) td{background:#FFFFFF}
-[data-skin="sunny"] tr.sel td,[data-skin="sunny"] tr.sel:hover td{background:#F7E2B8}
-[data-skin="sunny"] tr.sel td:first-child{box-shadow:inset 4px 0 0 #201F20}
-[data-skin="sunny"] .link{text-decoration-color:#201F20}
-[data-skin="sunny"] .sop{background:#F7E2B8;color:#201F20}
-[data-skin="sunny"] .modal{border-radius:16px;background:#FFFFFF}
-[data-skin="sunny"] .efile.on{background:#F7E2B8;box-shadow:inset 3px 0 0 #201F20}
-[data-skin="sunny"] .ord{font-family:var(--sans);font-weight:800}
-tr.row td:nth-child(3),tr.row td:nth-child(4){white-space:nowrap}
 
-/* ===================== 深色主控台風格（data-skin="console"）=====================
-   深藍灰底、直角、按鈕是中性的淺灰；青色只用在「產品本身」的狀態：輪到你、目前階段、焦點。內文用 IBM Plex Mono */
-:root[data-skin="console"]{
-  --bg:#1B2932; --card:#213039; --raise:#1B2932; --ink:#FEFDFE; --ink2:#EAEAE9; --quiet:#C2C6C9; --rule:#32414A; --hair:#32414A;
-  --brand:#F1F3F4; --brand-ink:#67E8F9; --on-brand:#040404; --brand-soft:#0F3A44; --turn:#02444B;
-  --ok:#86E3AE; --ok-soft:#173A2C; --no:#FF9E92; --no-soft:#422327; --wait:#F4C870; --wait-soft:#3A3118;
-  --sop:#67E8F9; --sop-soft:#0F3A44;
-  --serif:"Host Grotesk","Microsoft JhengHei","微軟正黑體",sans-serif;
-  --sans:"IBM Plex Mono","Microsoft JhengHei","微軟正黑體",monospace;
-  --mono:"IBM Plex Mono","Microsoft JhengHei",monospace;
-  color-scheme:dark;
-}
-:root[data-skin="console"] html,:root[data-skin="console"] body{background:#1B2932;color:#FEFDFE}
-[data-skin="console"] body{font-size:15px;line-height:1.6}
-[data-skin="console"] h1,[data-skin="console"] h2,[data-skin="console"] h3,[data-skin="console"] .ph h1,[data-skin="console"] .card h2,[data-skin="console"] .wstep h3,[data-skin="console"] .dhead h2,[data-skin="console"] .plansum b,[data-skin="console"] .ordh b,[data-skin="console"] .impact b,[data-skin="console"] .dhd,[data-skin="console"] .modal header b,[data-skin="console"] .kpi b{font-family:"Host Grotesk","Microsoft JhengHei",sans-serif;font-weight:500!important;letter-spacing:-.02em}
-[data-skin="console"] .ph h1{font-size:clamp(40px,4.6vw,67px);line-height:1.02}
-[data-skin="console"] .next p{font:500 17px/1.5 var(--sans)}
-[data-skin="console"] *{border-radius:0!important}
-[data-skin="console"] .num,[data-skin="console"] .stages li b,[data-skin="console"] .wstep header b,[data-skin="console"] .checks li i,[data-skin="console"] .side .nl .n{border-radius:0!important}
-/* 頁首與導覽：滿版、交替底色 */
-[data-skin="console"] .top{background:#1B2932;border-bottom:1px solid #32414A;padding-left:24px;padding-right:24px;min-height:64px}
-[data-skin="console"] .top b{font:500 24px/1 "Host Grotesk",sans-serif;letter-spacing:-.02em}
-[data-skin="console"] .top .logo{background:#67E8F9;box-shadow:none;width:14px;height:14px}
-[data-skin="console"] .top .who{color:#EAEAE9}
-[data-skin="console"] .top .pill.na{box-shadow:inset 0 0 0 1px #32414A;color:#DBDBDA}
-[data-skin="console"] .side{background:#02444B;padding-left:24px;padding-right:24px}
-[data-skin="console"] .side .nl{color:#EAEAE9}
-[data-skin="console"] .side .nl:hover{background:#0B535B;color:#FEFDFE}
-[data-skin="console"] .side .nl[aria-current="page"]{background:#1B2932;color:#FEFDFE;box-shadow:inset 0 -2px 0 #67E8F9}
-[data-skin="console"] .side .nl .n{background:#67E8F9;color:#040404}
-[data-skin="console"] .side .nl .n.q{background:#EAEAE9;color:#040404}
-[data-skin="console"] .side .na2{background:#F1F3F4;color:#040404;border:0;padding:10px 18px;font-weight:600}
-[data-skin="console"] .side .na2:hover{background:#FFFFFF}
-[data-skin="console"] .side .na2[aria-current="page"]{background:#1B2932;color:#FEFDFE;box-shadow:inset 0 0 0 1px #67E8F9}
-[data-skin="console"] .main{max-width:none;padding:24px 24px 48px;gap:16px}
-/* 卡片：內嵌、直角 */
-[data-skin="console"] .card,[data-skin="console"] .wstep,[data-skin="console"] .kpi{background:#213039;box-shadow:inset 0 0 0 1px #32414A}
-[data-skin="console"] .wstep.locked{background:#1B2932;color:#C2C6C9}
-[data-skin="console"] .next{background:#1B2932;box-shadow:inset 0 0 0 1px #32414A}
-[data-skin="console"] .next.mine{background:#02444B;box-shadow:inset 3px 0 0 #67E8F9;border:0}
-[data-skin="console"] .next.mine .nlab{color:#67E8F9}
-[data-skin="console"] .nlab{color:#C2C6C9}
-[data-skin="console"] .impact,[data-skin="console"] .rbpair>div:not(.ar),[data-skin="console"] pre.code{background:#1B2932!important}
-[data-skin="console"] .rbpair .to{background:#02444B!important}
-/* 按鈕：方形、中性 */
-[data-skin="console"] .btn{border:1px solid #6B7A83;color:#FEFDFE;background:transparent;font-weight:600}
-[data-skin="console"] .btn:hover:not(:disabled){background:#2A3A44}
-[data-skin="console"] .btn.go{background:#F1F3F4;border-color:#F1F3F4;color:#040404}
-[data-skin="console"] .btn.go:hover:not(:disabled){background:#FFFFFF}
-[data-skin="console"] .btn:disabled{border-color:#32414A;color:#8C979E}
-[data-skin="console"] .btn.go:disabled{background:#2A3A44;border-color:#2A3A44;color:#8C979E}
-[data-skin="console"] .btn.warn{border-color:#F4C870;color:#F4C870}
-[data-skin="console"] .btn.ghost{border-color:#32414A;color:#EAEAE9}
-[data-skin="console"] .chip{background:transparent;border-color:#32414A;color:#EAEAE9}
-[data-skin="console"] .chip[aria-pressed="true"]{background:#F1F3F4;color:#040404;border-color:#F1F3F4}
-[data-skin="console"] select,[data-skin="console"] input[type=search],[data-skin="console"] input[type=text]{background:#1B2932!important;color:#FEFDFE!important;border:1px solid #6B7A83!important}
-[data-skin="console"] select:focus,[data-skin="console"] input:focus{border-color:#67E8F9!important}
-[data-skin="console"] ::placeholder{color:#9AA5AB}
-[data-skin="console"] :focus-visible{outline:2px solid #67E8F9;outline-offset:2px}
-[data-skin="console"] ::selection{background:#67E8F9;color:#040404}
-[data-skin="console"] input[type=checkbox],[data-skin="console"] input[type=radio]{accent-color:#67E8F9}
-[data-skin="console"] .opts label,[data-skin="console"] .cand,[data-skin="console"] .pitog{background:#1B2932;border-color:#32414A!important}
-[data-skin="console"] .opts label:has(input:checked),[data-skin="console"] .cand.on,[data-skin="console"] .pitog:has(input:checked){border-color:#67E8F9!important;box-shadow:inset 0 0 0 1px #67E8F9;background:#02444B}
-[data-skin="console"] .cand.dis{background:#422327}
-/* 進度與表格 */
-[data-skin="console"] .stages li{border-color:#32414A;color:#C2C6C9}
-[data-skin="console"] .stages li.done{background:#173A2C;color:#86E3AE}
-[data-skin="console"] .stages li.done b{background:#86E3AE;color:#040404}
-[data-skin="console"] .stages li.now{background:#67E8F9;border-color:#67E8F9;color:#040404}
-[data-skin="console"] .stages li.now b{background:#040404;color:#67E8F9}
-[data-skin="console"] .stages li b{background:#1B2932;color:#C2C6C9}
-[data-skin="console"] .wstep header b{background:#F1F3F4;color:#040404}
-[data-skin="console"] .wstep.done header b{background:#67E8F9;color:#040404}
-[data-skin="console"] .wstep.locked header b{background:transparent;box-shadow:inset 0 0 0 1px #32414A;color:#C2C6C9}
-[data-skin="console"] th{color:#C2C6C9}
-[data-skin="console"] tbody tr:nth-child(odd) td{background:#1B2932}
-[data-skin="console"] tr.row:hover td{background:#2A3A44}
-[data-skin="console"] tr.sel td,[data-skin="console"] tr.sel:hover td{background:#02444B;color:#FEFDFE}
-[data-skin="console"] tr.sel td:first-child{box-shadow:inset 3px 0 0 #67E8F9}
-[data-skin="console"] .link{color:#FEFDFE;text-decoration-color:#67E8F9}
-[data-skin="console"] .modal-bg{background:rgba(4,8,10,.7)}
-[data-skin="console"] .modal{background:#1B2932;box-shadow:0 0 0 1px #32414A,0 24px 60px rgba(0,0,0,.5)}
-[data-skin="console"] .modal header{border-bottom-color:#32414A}
-[data-skin="console"] .tools{background:#213039!important;color:#FEFDFE}
-[data-skin="console"] .tools-btn{background:#213039;color:#FEFDFE;border-color:#6B7A83}
-[data-skin="console"] .efile{color:#FEFDFE}
-[data-skin="console"] .efile.on{background:#02444B;box-shadow:inset 3px 0 0 #67E8F9}
-[data-skin="console"] .dl.a{background:#173A2C;color:#86E3AE}[data-skin="console"] .dl.d{background:#422327;color:#FF9E92}
-[data-skin="console"] .mk-box{border-color:#67E8F9}
-[data-skin="console"] .toast{background:#F1F3F4;color:#040404}
 
-/* ===================== 白底墨綠風格（data-skin="garden"）=====================
-   白底、黑色膠囊按鈕；墨綠只標示「輪到你」、目前階段與選取；標題 Host Grotesk，內文 EB Garamond 襯線字 */
-:root[data-skin="garden"]{
-  --bg:#FEFDFD; --card:#F5F4F4; --raise:#FEFDFD; --ink:#1A181A; --ink2:#464646; --quiet:#5D5D5D; --rule:#DFDEDE; --hair:#DFDEDE;
-  --brand:#0B0B0C; --brand-ink:#1F7A3D; --on-brand:#FCFCFD; --brand-soft:#E6F2EA; --turn:#E6F2EA;
-  --ok:#1F7A3D; --ok-soft:#E6F2EA; --no:#B3261E; --no-soft:#FBE4E2; --wait:#7A4E00; --wait-soft:#FBEFD6;
-  --sop:#1F7A3D; --sop-soft:#E6F2EA;
-  --serif:"Host Grotesk","Microsoft JhengHei","微軟正黑體",sans-serif;
-  --sans:"EB Garamond","Noto Serif TC","PMingLiU","新細明體",serif;
-}
-:root[data-skin="garden"] html,:root[data-skin="garden"] body{background:#FEFDFD}
-[data-skin="garden"] body{font-size:17px}
-[data-skin="garden"] h1,[data-skin="garden"] h2,[data-skin="garden"] h3,[data-skin="garden"] .ph h1,[data-skin="garden"] .card h2,[data-skin="garden"] .wstep h3,[data-skin="garden"] .dhead h2,[data-skin="garden"] .plansum b,[data-skin="garden"] .ordh b,[data-skin="garden"] .impact b,[data-skin="garden"] .dhd,[data-skin="garden"] .modal header b,[data-skin="garden"] .kpi b,[data-skin="garden"] .nlab,[data-skin="garden"] th,[data-skin="garden"] .btn,[data-skin="garden"] .chip,[data-skin="garden"] .side .nl,[data-skin="garden"] .side .na2,[data-skin="garden"] .stages li,[data-skin="garden"] .pill,[data-skin="garden"] .st{font-family:"Host Grotesk","Microsoft JhengHei","微軟正黑體",sans-serif}
-[data-skin="garden"] h1,[data-skin="garden"] h2,[data-skin="garden"] .ph h1,[data-skin="garden"] .card h2,[data-skin="garden"] .dhead h2,[data-skin="garden"] .wstep h3{font-weight:500!important;letter-spacing:-.025em}
-[data-skin="garden"] .ph h1{font-size:clamp(44px,5vw,74px);line-height:1}
-[data-skin="garden"] .next p{font:500 19px/1.45 var(--sans)}
-[data-skin="garden"] .top{background:#FEFDFD;min-height:76px}
-[data-skin="garden"] .top b{font:500 26px/1 "Host Grotesk",sans-serif;letter-spacing:-.03em}
-[data-skin="garden"] .top .logo{border-radius:50%;background:#1F7A3D;box-shadow:inset 0 0 0 8px #1F7A3D,inset 0 0 0 10px #FEFDFD}
-[data-skin="garden"] .side{background:#F5F4F4}
-[data-skin="garden"] .side .nl{border-radius:9999px;color:#464646}
-[data-skin="garden"] .side .nl[aria-current="page"]{background:#FEFDFD;color:#1A181A;box-shadow:inset 0 0 0 1.5px #1A181A}
-[data-skin="garden"] .side .nl .n{background:#1F7A3D;color:#FCFCFD}
-[data-skin="garden"] .side .na2{border:0;background:#0B0B0C;color:#FCFCFD;border-radius:9999px;padding:10px 20px}
-[data-skin="garden"] .side .na2:hover{background:#2B2A2B}
-[data-skin="garden"] .side .na2[aria-current="page"]{background:#1F7A3D}
-[data-skin="garden"] .card,[data-skin="garden"] .wstep,[data-skin="garden"] .kpi{border-radius:16px;background:#F5F4F4;box-shadow:inset 0 1px 3px rgba(26,24,26,.08)}
-[data-skin="garden"] .wstep.locked{background:#FEFDFD;box-shadow:inset 0 0 0 1px #DFDEDE}
-[data-skin="garden"] .next{border-radius:16px;background:#FEFDFD;box-shadow:inset 0 0 0 1px #DFDEDE}
-[data-skin="garden"] .next.mine{background:#E6F2EA;box-shadow:inset 0 0 0 1.5px #1F7A3D;border:0}
-[data-skin="garden"] .next.mine .nlab{color:#1F7A3D}
-[data-skin="garden"] .impact,[data-skin="garden"] .opts label,[data-skin="garden"] .cand,[data-skin="garden"] .pitog,[data-skin="garden"] .rbpair>div:not(.ar),[data-skin="garden"] .modal,[data-skin="garden"] pre.code{border-radius:16px!important}
-[data-skin="garden"] .btn{border-radius:9999px;border:1.5px solid #1A181A;color:#1A181A;font-weight:600;padding:9px 18px}
-[data-skin="garden"] .btn.sm{padding:5px 13px}
-[data-skin="garden"] .btn:hover:not(:disabled){background:#F5F4F4}
-[data-skin="garden"] .btn.go{background:#0B0B0C;border-color:#0B0B0C;color:#FCFCFD}
-[data-skin="garden"] .btn.go:hover:not(:disabled){background:#2B2A2B}
-[data-skin="garden"] .btn:disabled{border-color:#DFDEDE;color:#8C8B8B}
-[data-skin="garden"] .btn.go:disabled{background:#E9E8E8;border-color:#E9E8E8;color:#8C8B8B}
-[data-skin="garden"] .chip{border-radius:9999px}
-[data-skin="garden"] .chip[aria-pressed="true"]{background:#0B0B0C;border-color:#0B0B0C;color:#FCFCFD}
-[data-skin="garden"] select,[data-skin="garden"] input[type=search],[data-skin="garden"] input[type=text]{border-radius:12px!important;border:1.5px solid #C9C8C8!important;background:#FEFDFD!important;font-family:"Host Grotesk","Microsoft JhengHei",sans-serif}
-[data-skin="garden"] :focus-visible{outline:3px solid #1F7A3D;outline-offset:2px}
-[data-skin="garden"] ::selection{background:#1F7A3D;color:#FCFCFD}
-[data-skin="garden"] input[type=checkbox],[data-skin="garden"] input[type=radio]{accent-color:#1F7A3D}
-[data-skin="garden"] .opts label:has(input:checked),[data-skin="garden"] .cand.on,[data-skin="garden"] .pitog:has(input:checked){border-color:#1F7A3D!important;box-shadow:inset 0 0 0 1px #1F7A3D;background:#E6F2EA}
-[data-skin="garden"] .stages li{border-radius:9999px}
-[data-skin="garden"] .stages li.now{background:#1F7A3D;border-color:#1F7A3D;color:#FCFCFD}
-[data-skin="garden"] .stages li.now b{background:#FCFCFD;color:#1F7A3D}
-[data-skin="garden"] .wstep header b{background:#0B0B0C;color:#FCFCFD}
-[data-skin="garden"] .wstep.done header b{background:#1F7A3D;color:#FCFCFD}
-[data-skin="garden"] tbody tr:nth-child(odd) td{background:#FEFDFD}
-[data-skin="garden"] tr.sel td,[data-skin="garden"] tr.sel:hover td{background:#E6F2EA}
-[data-skin="garden"] tr.sel td:first-child{box-shadow:inset 4px 0 0 #1F7A3D}
-[data-skin="garden"] .link{text-decoration-color:#1F7A3D}
-[data-skin="garden"] .efile.on{background:#E6F2EA;box-shadow:inset 3px 0 0 #1F7A3D}
 </style>
 </head>
 <body>
@@ -1381,7 +1158,6 @@ function layerHtml(){
       '<select data-bind="tfab" aria-label="廠區">' + sys.fabs.map(f => '<option' + (f === S.tfab ? ' selected' : '') + '>' + f + '</option>').join('') + '</select>' +
       '<select data-bind="tobj" aria-label="物件">' + objs.map(o => '<option' + (o === S.tobj ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button class="btn" type="button" data-do="tamper">直接修改</button></div>' +
       '<span class="sub">正式上線使用 D Tag</span><div class="row seg">' + [['warn', '提醒（緩衝期）'], ['block', '擋下（之後）']].map(k => '<button type="button" data-do="mrule" data-arg="' + k[0] + '" aria-pressed="' + (S.mrule === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
-      '<span class="sub">介面風格</span><div class="row seg">' + [['sunny', '亮黃'], ['ledger', '帳冊'], ['console', '深色主控台'], ['garden', '白底墨綠']].map(k => '<button type="button" data-do="skin" data-arg="' + k[0] + '" aria-pressed="' + (document.documentElement.getAttribute('data-skin') === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
       '<span class="sub">畫面標示</span><div class="row seg"><button type="button" data-do="marks" aria-pressed="' + S.marks + '">標出 SOP 檢查</button></div>' +
       '<div class="row"><button class="btn warn" type="button" data-do="reset">復原至初始狀態</button></div></section>';
   }
@@ -1499,7 +1275,6 @@ function act(name, arg){
   else if (name === 'role'){ S.role = arg; toast(); }
   else if (name === 'next') S.next = arg;
   else if (name === 'marks') S.marks = !S.marks;
-  else if (name === 'skin') document.documentElement.setAttribute('data-skin', arg);
   else if (name === 'mrule') S.mrule = arg;
   else if (name === 'tick'){ S.day++; r = ok('日期前進到 ' + dl(S.day)); }
   else if (name === 'tamper'){ const k = liveOf(S.tcid, S.tfab, S.tobj), MK = '-- 線上直接修改（原型模擬）'; if (!k || src(k).join('\n').indexOf(MK) >= 0) r = no('這個物件已經被直接修改過了'); else { setLive(S.tcid, S.tfab, S.tobj, intern(src(k).join('\n') + '\n' + MK)); r = ok('有人直接修改了 ' + S.tfab + ' 的 ' + S.tobj); } }
@@ -1637,7 +1412,7 @@ function runScene(msg){
   });
 }
 if (EMBED){
-  document.documentElement.classList.add('embed'); document.documentElement.setAttribute('data-skin', 'ledger');
+  document.documentElement.classList.add('embed');
   addEventListener('message', e => { const m = e.data || {}; if (m.type === 'autoddl-scene') (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => runScene(m)); if (m.type === 'autoddl-reveal') document.body.classList.toggle('mk-on', !!m.on); });
   parent.postMessage({type:'autoddl-ready'}, '*');
 }
