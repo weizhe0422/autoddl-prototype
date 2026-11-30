@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto DDL v2（時間線版）</title>
+<script src="../data.js"></script>
+<style>
+@font-face{font-family:'Host Grotesk';font-weight:400;font-display:swap;src:url(../fonts/host-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-weight:600;font-display:swap;src:url(../fonts/host-grotesk-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'EB Garamond';font-weight:600;font-display:swap;src:url(../fonts/eb-garamond-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url(../fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
+/* 沿用舊版的帳冊風格（淺色）。v2 只有兩個畫面：全景、異動頁。 */
+:root{
+  --bg:#FBF4EA; --card:#F2EBE2; --ink:#000; --ink2:#393939; --quiet:#5a5858; --rule:#DCD5CC;
+  --brand:#7A1F33; --brand-soft:#F1E1DF;
+  --ok:#2C6340; --ok-soft:#E3EEDF; --no:#A3341B; --no-soft:#F8E2DA; --wait:#7A5200; --wait-soft:#F6EACB; --run:#1F4E7A; --run-soft:#DFE9F3;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"Host Grotesk","Microsoft JhengHei","微軟正黑體","Noto Sans TC","PingFang TC",sans-serif;
+  --serif:"EB Garamond","Noto Serif TC","PMingLiU","新細明體",serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg)}
+body{color:var(--ink);font:400 14.5px/1.6 var(--sans)}
+button,select,input,textarea{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+.mono{font-family:var(--mono);font-size:12.5px}
+.sub{font-size:13px;color:var(--quiet)}
+a,.link{color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.top{display:flex;align-items:center;gap:14px;padding:12px 20px;border-bottom:1px solid var(--rule);background:var(--card);flex-wrap:wrap}
+.top b{font:600 19px var(--serif)}
+.crumb{font-size:14px;color:var(--quiet)}
+.who{margin-left:auto;font-size:13px;padding:3px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 20px 120px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:16px 18px;min-width:0}
+.card h2{font:600 18px var(--serif);margin-bottom:8px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:600 26px var(--serif)}
+.kpi span{font-size:13px;color:var(--quiet)}
+.brief{font-size:13.5px;color:var(--ink2);border-left:3px solid var(--brand);padding:2px 0 2px 12px}
+/* 矩陣 */
+.grid{overflow-x:auto}
+.grid table{border-collapse:separate;border-spacing:6px;width:100%}
+.grid th{font-weight:600;font-size:13px;color:var(--quiet);text-align:left;white-space:nowrap;padding:0 4px}
+.cell{border-radius:8px;padding:10px 12px;cursor:pointer;border:2px solid transparent;min-width:140px;font-size:13px}
+.cell b{display:block;font-size:14px}
+.cell.na{background:transparent;border:1px dashed var(--rule);cursor:default;color:var(--quiet)}
+.cell.ok{background:var(--ok-soft);color:var(--ok)}
+.cell.run{background:var(--run-soft);color:var(--run)}
+.cell.wait{background:var(--wait-soft);color:var(--wait)}
+.cell.bad{background:var(--no-soft);color:var(--no)}
+.cell.on{border-color:var(--ink)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--quiet);margin-top:6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+/* 時間線 */
+.tl{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.tlrow{display:grid;grid-template-columns:160px minmax(0,1fr);gap:10px;align-items:center;padding:6px 8px;border-radius:8px;cursor:pointer}
+.tlrow.on{background:var(--brand-soft)}
+.tlrow .nm{font-family:var(--mono);font-size:13px}
+.steps{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.step{border:1px solid var(--rule);background:var(--bg);border-radius:6px;padding:3px 8px;font-size:12.5px;white-space:nowrap}
+.step.cur{border-color:var(--ok);background:var(--ok-soft)}
+.step.fly{border-color:var(--run);background:var(--run-soft)}
+.step.out{border-color:var(--no);background:var(--no-soft)}
+.step.old{opacity:.75}
+.arrow{color:var(--quiet);font-size:12px}
+.chg{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.chg a{display:block}
+/* 異動頁 */
+.hd h1{font:600 24px var(--serif)}
+.hd .ids{margin-top:4px;font-size:13.5px;color:var(--ink2)}
+.sop{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.sop>li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:12px 0;border-top:1px solid var(--rule)}
+.sop>li:first-child{border-top:0}
+.mark{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:600;border:2px solid var(--rule);color:var(--quiet);background:var(--bg)}
+.mark.done{background:var(--ok);border-color:var(--ok);color:#fff}
+.mark.now{border-color:var(--brand);color:var(--brand)}
+.mark.bad{background:var(--no);border-color:var(--no);color:#fff}
+.sop h3{font-size:15px;font-weight:600}
+.ev{font-size:13px;color:var(--quiet)}
+.objs{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px}
+.objs th{font-size:12.5px;font-weight:600;color:var(--quiet);text-align:left;padding:4px 8px}
+.objs td{padding:7px 8px;border-top:1px solid var(--rule);vertical-align:top}
+.objs tr.r{cursor:pointer}
+.objs tr.r:hover td{background:rgba(0,0,0,.03)}
+.objs tr.on td{background:var(--brand-soft)}
+.st{font-size:12px;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.st.Success,.st.Restored{background:var(--ok-soft);color:var(--ok)}
+.st.Fail,.st.RestoreFail,.st.Unknown{background:var(--no-soft);color:var(--no)}
+.st.Wait{background:var(--bg);color:var(--quiet);border:1px solid var(--rule)}
+.st.Kept,.st.Cancelled{background:var(--wait-soft);color:var(--wait)}
+.det{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:2px 0 6px}
+.diff{font-family:var(--mono);font-size:12px;line-height:1.5;max-height:240px;overflow:auto;white-space:pre}
+.diff .a{background:var(--ok-soft)} .diff .d{background:var(--no-soft)}
+.checks{list-style:none;margin:6px 0 0;padding:0;font-size:13px}
+.checks li.x{color:var(--no)} .checks li.w{color:var(--wait)}
+.form{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.form label{font-size:13.5px}
+.form textarea{width:100%;min-height:56px;border:1px solid var(--rule);border-radius:6px;padding:6px 8px;background:#fff}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.three div{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px}
+details.log summary{cursor:pointer;font-size:13.5px;color:var(--brand)}
+.logt{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.logt td{padding:4px 6px;border-top:1px solid var(--rule);vertical-align:top}
+.ro{background:var(--wait-soft);color:var(--wait);border-radius:8px;padding:8px 12px;font-size:13.5px}
+/* 底部：一句話 + 一個主按鈕 */
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--brand);box-shadow:0 -4px 16px rgba(0,0,0,.06);z-index:5}
+.bar .in{max-width:1180px;margin:0 auto;padding:12px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.bar p{flex:1 1 360px;font-size:14px}
+.bar .whowait{font-size:12.5px;color:var(--quiet)}
+.btn{appearance:none;border:1px solid var(--rule);background:var(--bg);border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:600}
+.btn.go{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.warn{background:var(--no);border-color:var(--no);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.more{position:relative}
+.more .menu{position:absolute;right:0;bottom:46px;background:#fff;border:1px solid var(--rule);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.12);min-width:260px;display:flex;flex-direction:column;padding:4px}
+.more .menu button{appearance:none;border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer}
+.more .menu button:hover{background:var(--card)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;font-size:13.5px;z-index:9;max-width:90vw}
+.toast.no{background:var(--no)}
+/* 原型工具：正式系統沒有，不算在按鈕數裡 */
+.tools{position:fixed;right:14px;top:62px;z-index:8;font-size:13px}
+.tools>button{appearance:none;border:1px dashed var(--quiet);background:#fff;border-radius:8px;padding:4px 10px;cursor:pointer}
+.tools .pane{margin-top:6px;background:#fff;border:1px solid var(--rule);border-radius:10px;padding:10px 12px;width:290px;display:flex;flex-direction:column;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.tools .pane label{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tools .pane select{max-width:150px}
+@media (max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.three{grid-template-columns:1fr}.tlrow{grid-template-columns:1fr}.tools{top:auto;bottom:90px}}
+</style>
+</head>
+<body>
+<div class="top"><b>Auto DDL</b><span class="crumb" id="crumb"></span><span class="who" id="who"></span></div>
+<div class="wrap" id="main"></div>
+<div id="bar"></div>
+<div id="toast"></div>
+<div class="tools" id="tools"></div>
+<script src="core.js"></script>
+<script>
+'use strict';
+/* ================= v2：只有兩個畫面（全景、異動頁），規則全部來自 core.js（抽自舊版 index.html） ================= */
+ROLE.pri = 'Principal';
+ROLE.aud = '稽核／上層主管（唯讀）';
+const RN = w => w === 'sys' ? '平台' : (ROLE[w] || w);
+const V = () => S.v2 || (S.v2 = {view:'map', cell:'', obj:'', id:'', row:-1, closing:null, hold:null, more:false, rb:null, scanAt:null, drift:{}, probeFail:false, tag:{}, tools:false});
+const fabsAll = () => { const a = []; Object.keys(SYS).forEach(c => SYS[c].fabs.forEach(f => { if (a.indexOf(f) < 0) a.push(f); })); return a.sort(); };
+const openOrders = (cid, fab) => S.orders.filter(o => !o.closed && o.sign !== '已駁回' && o.cid === cid && o.fab === fab);
+const objsOf = (cid, fab) => { const s = {}; Object.keys(S.live[cid][fab] || {}).forEach(k => s[k] = 1); Object.keys(S.rec[cid][fab] || {}).forEach(k => s[k] = 1); openOrders(cid, fab).forEach(o => o.objs.forEach(x => s[x.obj] = 1)); return Object.keys(s).sort(); };
+const code = k => '<span class="mono">' + (k ? hashOf(k) : '（沒有）') + '</span>';
+
+/* ---------- 平台自動做的事 ---------- */
+/* 定期掃描：讀各廠線上內容，和平台預期比，找出流程外修改（原型用「原型工具」觸發一次） */
+function scan(){
+  const v = V(), d = {};
+  Object.keys(SYS).forEach(c => SYS[c].fabs.forEach(f => objsOf(c, f).forEach(obj => { if (drifted(c, f, obj)) d[c + '|' + f + '|' + obj] = hashOf(liveOf(c, f, obj)); })));
+  v.drift = d; v.scanAt = S.day;
+  return Object.keys(d).length;
+}
+/* 逾時自動重查：DBA API 逾時後，平台自己查資料庫現況；查不到才變成要人處理的事 */
+function autoProbe(o){
+  if (!o) return;
+  o.objs.forEach((x, i) => {
+    if (x.st !== 'Unknown' || x.autoTried) return;
+    x.autoTried = true;
+    if (V().probeFail){ log(o, 'sys', x.obj + ' 逾時後平台自動查詢 3 次，都查不到資料庫現況，改由工程師處理'); return; }
+    log(o, 'sys', x.obj + ' DBA API 逾時，平台自動查詢資料庫現況');
+    const was = S.role; S.role = 'eng'; probeObj(o, i); S.role = was;
+  });
+}
+
+/* ---------- 全景 ---------- */
+function cellState(cid, fab){
+  const v = V(), oo = openOrders(cid, fab), drift = Object.keys(v.drift).filter(k => k.indexOf(cid + '|' + fab + '|') === 0);
+  const bad = oo.filter(o => o.objs.some(x => ['Fail', 'RestoreFail', 'Unknown'].indexOf(x.st) >= 0 || x.blk));
+  const wait = oo.filter(o => o.sign === '待簽核' || o.objs.some(x => x.hold));
+  if (drift.length || bad.length) return {cls:'bad', word:'異常', why:(drift.length ? drift.length + ' 個流程外修改' : '') + (drift.length && bad.length ? '、' : '') + (bad.length ? bad.length + ' 張異動有失敗或被擋下' : '')};
+  if (wait.length) return {cls:'wait', word:'等人決定', why:wait.length + ' 張異動在等簽核或例外決定'};
+  if (oo.length) return {cls:'run', word:'異動中', why:oo.length + ' 張異動進行中'};
+  return {cls:'ok', word:'一致', why:'線上等於平台紀錄'};
+}
+function kpis(){
+  const closed = S.orders.filter(o => o.closed), exc = o => !!o.exc || (o.result && o.result.out === 'partial') || o.log.some(l => /擋下|例外|核准覆蓋|未照開單順序|逾時/.test(l[2]));
+  const clean = closed.filter(o => !exc(o)).length, nExc = S.orders.filter(o => !o.closed && o.objs.some(x => x.hold || x.blk || ['Fail', 'RestoreFail', 'Unknown'].indexOf(x.st) >= 0)).length;
+  return {total:S.orders.filter(o => o.sign !== '已駁回').length, open:S.orders.filter(o => !o.closed && o.sign !== '已駁回').length, rate:closed.length ? Math.round(clean * 100 / closed.length) : 100, closed:closed.length, exc:nExc, drift:Object.keys(V().drift).length};
+}
+/* 已核准、今天以後、這一輪還沒有任何異動的 CP 單：平台自動準備好，工程師只要選目的 */
+function readyCps(){
+  const out = [];
+  Object.keys(CP).forEach(c => (CP[c] || []).forEach(t => { if (SYS[c] && SYS[c].fabs.indexOf(t.fab) >= 0 && t.st === '已核准' && t.day >= S.day && !roundCount(c, t.fab, t.id)) out.push({cid:c, t:t}); }));
+  return out.sort((a, b) => a.t.day - b.t.day);
+}
+function prepForm(cid, fab, cp, purpose){
+  const tag = V().tag[cid + '|' + cp] || latestTag(cid, 'master');
+  const f = {type:'', cid:cid, fab:fab, cp:cp, purpose:purpose, tag:tag, files:[]};
+  if (!tag) return {f:f, skip:[]};
+  const skip = [];
+  filesFor(f).forEach(p => { const c = fileCheck(f, p); if (c[0] === 0) return; if (purpose === 'restore' && kindOfContent(tagsOf(cid)[tag][p]) === 'TABLE'){ skip.push(objName(p) + '（PI Run 不含資料表）'); return; } f.files.push(p); });
+  /* 同一個物件 ALL 和廠別兩份都合法時，平台選廠別那份（B8：只能選一份） */
+  const by = {}; f.files.forEach(p => { const n = objName(p); if (!by[n] || p.split('/')[1] === fab) by[n] = p; });
+  f.files = tablesFirst(f, Object.keys(by).map(n => by[n]));
+  return {f:f, skip:skip};
+}
+function mapHtml(){
+  const v = V(), k = kpis(), fabs = fabsAll(), me = S.role;
+  let h = '<div class="kpis">' +
+    '<div class="kpi"><b>' + k.total + '</b><span>異動（' + k.open + ' 張進行中）</span></div>' +
+    '<div class="kpi"><b>' + k.rate + '%</b><span>結案的異動全程沒有例外（' + k.closed + ' 張）</span></div>' +
+    '<div class="kpi"><b>' + k.exc + '</b><span>進行中、有失敗或例外</span></div>' +
+    '<div class="kpi"><b>' + k.drift + '</b><span>流程外修改（' + (v.scanAt === null ? '還沒掃描' : '掃描於 ' + dl(v.scanAt)) + '）</span></div></div>';
+  h += '<p class="brief">本週摘要（每週一自動寄給團隊各層主管）：共 ' + k.total + ' 次異動，' + k.closed + ' 次結案，其中 ' + k.rate + '% 全程沒有例外；目前 ' + k.exc + ' 張有失敗或例外待處理，掃描到 ' + k.drift + ' 個流程外修改。</p>';
+  if (me === 'eng'){
+    const rc = readyCps();
+    if (rc.length){
+      h += '<section class="card"><h2>平台已經準備好的異動</h2><p class="sub">Change Platform 單核准後，平台自動帶入 CID、廠、核准範圍、最新的 M Tag 和合法的檔案。你只要選目的。</p><div class="chg">';
+      rc.slice(0, 4).forEach(z => {
+        const key = z.cid + '|' + z.t.id, tags = Object.keys(tagsOf(z.cid)).sort(cmpTag).reverse(), p = prepForm(z.cid, z.t.fab, z.t.id, 'keep');
+        h += '<div class="det"><b>' + esc(z.t.id) + '</b> · ' + esc(z.cid + ' ' + SYS[z.cid].name) + ' · ' + esc(z.t.fab) + ' · 執行日 ' + dl(z.t.day) +
+          ' · Tag <select data-bind="ptag" data-key="' + esc(key) + '">' + tags.map(t => '<option' + (t === p.f.tag ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>' +
+          '<div class="sub">' + (p.f.files.length ? '會部署：' + p.f.files.map(objName).join('、') : '這個 Tag 沒有需要部署的檔案（都和線上相同，或不在核准範圍）。先上傳新版，或換一個 Tag。') + '</div>' +
+          (p.f.files.length ? '<div style="margin-top:6px;display:flex;gap:8px"><button class="btn go" data-do="start" data-arg="' + esc(key + '|' + z.t.fab + '|keep') + '">正式上線</button><button class="btn" data-do="start" data-arg="' + esc(key + '|' + z.t.fab + '|restore') + '">PI Run（測完還原）</button></div>' : '') + '</div>';
+      });
+      h += '</div></section>';
+    }
+  }
+  h += '<section class="card"><h2>全景：每個系統在每個廠</h2><div class="grid"><table><tr><th></th>' + fabs.map(f => '<th>' + esc(f) + '</th>').join('') + '</tr>';
+  Object.keys(SYS).forEach(c => {
+    h += '<tr><th>' + esc(c) + '<div class="sub">' + esc(SYS[c].name) + '</div></th>';
+    fabs.forEach(f => {
+      if (SYS[c].fabs.indexOf(f) < 0){ h += '<td><div class="cell na">沒有這個廠</div></td>'; return; }
+      const s = cellState(c, f), id = c + '|' + f;
+      h += '<td><div class="cell ' + s.cls + (v.cell === id ? ' on' : '') + '" data-do="cell" data-arg="' + esc(id) + '" role="link" tabindex="0"><b>' + s.word + '</b>' + esc(s.why) + '</div></td>';
+    });
+    h += '</tr>';
+  });
+  h += '</table></div><div class="legend"><span><i class="dot" style="background:var(--ok)"></i>一致</span><span><i class="dot" style="background:var(--run)"></i>異動中</span><span><i class="dot" style="background:var(--wait)"></i>等人決定</span><span><i class="dot" style="background:var(--no)"></i>異常：失敗、被擋下、流程外修改</span></div></section>';
+  if (v.cell) h += cellHtml(v.cell);
+  return h;
+}
+/* 一個 CID 在一個廠：每個物件一條時間線，只會出現這個廠自己的版本 */
+function lineOf(cid, fab, obj){
+  const r = recOf(cid, fab, obj), L = liveOf(cid, fab, obj), cells = [], h = holder(cid, fab, obj, null), dk = V().drift[cid + '|' + fab + '|' + obj];
+  if (r && r.prev) cells.push({cls:'old', t:(r.prev.tag ? 'Tag ' + r.prev.tag : '流程外版本') + ' ' + hashOf(r.prev.key), title:'上一格：單號 ' + r.prev.order + ' 部署前的內容'});
+  if (r) cells.push({cls:h || dk ? 'old' : 'cur', t:'Tag ' + r.tag + ' ' + hashOf(r.key) + '（單號 ' + r.order + '）', title:'最近一次結案的內容'});
+  if (h){ const x = h.objs.filter(y => y.obj === obj)[0]; cells.push({cls:'fly', t:'異動中 ' + hashOf(x.exp) + '（單號 ' + h.id + '）', title:'未結案的異動'}); }
+  if (dk) cells.push({cls:'out', t:'流程外修改 ' + dk, title:'定期掃描發現：線上內容不是平台預期的版本'});
+  if (!cells.length) cells.push({cls:'cur', t:(L ? '線上 ' + hashOf(L) + '（平台還沒有紀錄）' : '還沒有這個物件'), title:''});
+  return cells;
+}
+function canRollback(cid, fab, obj){
+  const r = recOf(cid, fab, obj);
+  if (!r || !r.prev) return '沒有上一格可以退';
+  if (kindOfContent(r.key) === 'TABLE') return '資料表不提供退版（待決議）';
+  const h = holder(cid, fab, obj, null); if (h) return '單號 ' + h.id + ' 正在使用';
+  return '';
+}
+function cellHtml(id){
+  const v = V(), a = id.split('|'), cid = a[0], fab = a[1], objs = objsOf(cid, fab);
+  let h = '<section class="card"><h2>' + esc(cid + ' ' + SYS[cid].name + ' · ' + fab) + '</h2><p class="sub">每個物件一條時間線，左邊比較舊。退版就是「退回上一格」：這條線上只有 ' + esc(fab) + ' 自己的版本，選不到別的廠。</p><div class="tl">';
+  objs.forEach(o => {
+    const cells = lineOf(cid, fab, o);
+    h += '<div class="tlrow' + (v.obj === o ? ' on' : '') + '" data-do="obj" data-arg="' + esc(o) + '"><span class="nm">' + esc(o) + '</span><span class="steps">' + cells.map(c => '<span class="step ' + c.cls + '" title="' + esc(c.title) + '">' + esc(c.t) + '</span>').join('<span class="arrow">→</span>') + '</span></div>';
+  });
+  h += '</div>';
+  const os = S.orders.filter(o => o.cid === cid && o.fab === fab);
+  if (os.length) h += '<h3 style="margin-top:14px;font-size:14px">這裡的異動</h3><div class="chg">' + os.map(o => '<a data-do="open" data-arg="' + esc(o.id) + '">' + esc((o.cp || '—') + ' · Auto DDL ' + o.id + ' · ' + PN(o.purpose) + ' · ' + (o.closed ? '已結案' : o.sign === '已駁回' ? '已駁回' : nextOf(o).who ? '等' + RN(nextOf(o).who) : '進行中')) + '</a>').join('') + '</div>';
+  if (v.obj && v.rb) h += rbFormHtml();
+  h += '</section>';
+  return h;
+}
+function rbFormHtml(){
+  const m = V().rb;
+  return '<div class="det" style="margin-top:10px"><b>' + esc(m.obj) + ' 線上有流程外修改，不能一鍵退版。</b><div class="sub">請選要退回哪一版、寫原因，送主管簽核。流程外的內容會完整存檔在退版單上。</div><div class="form">' +
+    '<label><input type="radio" name="rbt" data-bind="rbt" value="rec"' + (m.target === 'rec' ? ' checked' : '') + '> 退回 Auto DDL 最後部署的版本（Tag ' + esc(recOf(m.cid, m.fab, m.obj).tag) + '）</label>' +
+    '<label><input type="radio" name="rbt" data-bind="rbt" value="prev"' + (m.target === 'prev' ? ' checked' : '') + '> 退回上一格（部署前備份）</label>' +
+    '<textarea data-bind="rbreason" placeholder="原因（必填）">' + esc(m.reason) + '</textarea></div></div>';
+}
+
+/* ---------- 異動頁：由上到下就是 SOP 的六步 ---------- */
+function stepsOf(o){
+  const L = s => o.log.filter(l => l[2].indexOf(s) === 0 || l[2].indexOf(s) >= 0), first = (s, w) => o.log.filter(l => (!w || l[1] === w) && l[2].indexOf(s) >= 0)[0];
+  const ev = l => l ? dl(l[0]) + ' · ' + RN(l[1]) : '';
+  const keep = isKeep(o), bad = o.objs.filter(x => ['Fail', 'RestoreFail', 'Unknown'].indexOf(x.st) >= 0 || x.hold || x.blk);
+  const target = keep ? 'Success' : 'Restored', done = o.objs.filter(x => x.st === target).length;
+  const runEnd = o.closed || !fullCheck(o), sg = o.sign;
+  const s = [];
+  s.push({n:'計畫', st:'done', t:'平台算出計畫：' + planSummary(o) + '。資料表排在最前面。', e:ev(o.log[0])});
+  const cmp = first('比對') || first('讀取');
+  s.push({n:'確認差異', st:'done', t:'差異是和 ' + o.fab + ' 線上實際內容比，不是和上一個 Tag 比。' + (o.src ? 'Tag 來自 MR !' + o.src.id + '，上傳時工程師已確認差異。' : ''), e:ev(cmp)});
+  const sl = o.log.filter(l => l[1] === 'mgr' && (l[2] === '簽核' || l[2] === '駁回')).slice(-1)[0];
+  s.push({n:'簽核', st:sg === '已簽核' ? 'done' : (sg === '已駁回' ? 'bad' : 'now'), t:sg === '已簽核' ? '主管已簽核。' : (sg === '已駁回' ? '主管駁回，這張異動不能執行。' : '等主管簽核。'), e:ev(sl)});
+  s.push({n:keep ? '執行' : '執行並還原（PI Run）', st:sg !== '已簽核' ? 'todo' : (runEnd ? 'done' : (bad.length ? 'bad' : 'now')), t:done + ' / ' + o.objs.length + ' 個物件' + (keep ? ' 已部署' : ' 已還原') + (bad.length ? '；' + bad.map(x => x.obj + ' ' + (x.hold ? '等例外決定' : x.blk ? '被執行前檢查擋下' : STL[x.st])).join('、') : '') + '。每個物件第一次執行前，平台自動備份線上內容當還原基準。', e:'', objs:true});
+  const R = o.result, VL = keep ? {pass:'驗證通過', fail:'驗證未通過'} : {pass:'測試通過', fail:'測試失敗'};
+  s.push({n:keep ? '驗證' : '測試結果', st:R ? (R.ver === 'pass' ? 'done' : 'bad') : (runEnd && sg === '已簽核' ? 'now' : 'todo'), t:R ? VL[R.ver] + '：' + R.note : '結束前由工程師填寫' + (keep ? '驗證' : '測試') + '結果和說明。', e:R ? ev(o.log.filter(l => l[2].indexOf('結案') === 0).slice(-1)[0]) : '', form:true});
+  s.push({n:'結束', st:o.closed ? 'done' : 'todo', t:o.closed ? (R ? (R.out === 'done' ? (keep ? '完成並保留新版' : '測試完成並還原') : '中止或部分完成：' + R.reason) + '。' : '') + '平台已更新版本紀錄並回寫 ' + o.cp + '。' : '結束時平台自動更新版本紀錄、回寫 ' + o.cp + '。', e:''});
+  return s;
+}
+function objTable(o){
+  const v = V();
+  let h = '<table class="objs"><tr><th>#</th><th>物件</th><th>狀態</th><th>差異</th><th>還原基準</th></tr>';
+  o.objs.forEach((x, i) => {
+    const p = planOf(x);
+    h += '<tr class="r' + (v.row === i ? ' on' : '') + '" data-do="row" data-arg="' + i + '"><td>' + (i + 1) + '</td><td class="mono">' + esc(x.obj) + '<div class="sub">' + esc(x.kind + ' · ' + x.path) + '</div></td><td><span class="st ' + x.st + '">' + esc(x.hold ? '等例外決定' : STL[x.st]) + '</span>' + (x.blk ? ' <span class="st Fail">被擋下</span>' : '') + '</td><td>' + p.action + ' <span class="mono">+' + p.add + ' −' + p.del + '</span></td><td>' + (x.cap ? esc(x.baseline === null ? '原本沒有' : hashOf(x.baseline)) : '<span class="sub">第一次執行時備份</span>') + '</td></tr>';
+    if (v.row === i) h += '<tr><td colspan="5">' + rowDetail(o, x) + '</td></tr>';
+  });
+  return h + '</table>';
+}
+function rowDetail(o, x){
+  let h = '<div class="det">';
+  if (x.note) h += '<p class="sub">' + esc(x.note) + '</p>';
+  if (x.blk) h += '<b>執行前檢查擋下（線上沒有任何變更）：</b>' + checks(x.blk);
+  else if (!o.closed && o.sign === '已簽核' && runnable(o, x) && !x.hold) h += '<b>執行前檢查（平台一直在算）：</b>' + checks(runChecks(o, x));
+  if (x.hold) h += holdHtml(o, x);
+  const d = diffLines(x.prepared ? src(x.prepared) : [], src(x.newKey));
+  h += '<p class="sub" style="margin-top:6px">和 ' + esc(o.fab) + ' 線上（開單時 ' + (x.prepared ? hashOf(x.prepared) : '沒有') + '）比，這次部署 ' + hashOf(x.newKey) + '：</p><div class="diff">' + d.map(z => '<div class="' + (z[0] === '+' ? 'a' : z[0] === '-' ? 'd' : '') + '">' + esc(z[0] + ' ' + z[1]) + '</div>').join('') + '</div>';
+  return h + '</div>';
+}
+const checks = ck => '<ul class="checks">' + ck.map(c => '<li class="' + (c[0] === 1 ? '' : c[0] === 2 ? 'w' : 'x') + '">' + (c[0] === 1 ? '✓ ' : c[0] === 2 ? '! ' : '✕ ') + esc(c[1]).replace(/\[\[([0-9a-f]{7}|—)\]\]/g, '<span class="mono">$1</span>') + '</li>').join('') + '</ul>';
+function holdHtml(o, x){
+  const L = liveOf(o.cid, o.fab, x.obj);
+  return '<b>還原前發現 ' + esc(o.fab) + ' 線上被改過，平台沒有覆蓋。由主管或 Principal 決定：</b><div class="three"><div>還原基準<br>' + code(x.baseline) + '</div><div>這張異動部署的<br>' + code(x.newKey) + '</div><div>目前線上<br>' + code(L) + '</div></div>' +
+    ((S.role === 'mgr' || S.role === 'pri') ? '<div class="form"><textarea data-bind="hreason" placeholder="原因（核准覆蓋時必填）">' + esc((V().hold || {}).reason || '') + '</textarea></div>' : '');
+}
+function closeFormHtml(o){
+  const m = V().closing, keep = isKeep(o);
+  return '<div class="form"><div class="sub">' + (m.out === 'done' ? (keep ? '全部已部署，線上仍是這次的內容。' : '全部已還原，線上等於還原基準。') : '還有物件沒完成，只能以「中止或部分完成」結束，沒做完的會標為取消。') + '</div>' +
+    '<label><input type="radio" name="cver" data-bind="cver" value="pass"' + (m.ver === 'pass' ? ' checked' : '') + '> ' + (keep ? '驗證通過' : '測試通過') + '</label>' +
+    '<label><input type="radio" name="cver" data-bind="cver" value="fail"' + (m.ver === 'fail' ? ' checked' : '') + '> ' + (keep ? '驗證未通過' : '測試失敗') + '</label>' +
+    '<textarea data-bind="cnote" placeholder="' + (keep ? '驗證' : '測試') + '說明（必填）">' + esc(m.note) + '</textarea>' +
+    (m.out === 'partial' ? '<textarea data-bind="creason" placeholder="沒有完成的原因（必填）">' + esc(m.reason) + '</textarea>' : '') + '</div>';
+}
+function chgHtml(o){
+  const v = V(), ro = S.role === 'aud';
+  let h = '<div class="hd"><h1>' + esc((o.cp || '—') + ' · ' + o.fab) + '</h1><div class="ids">' + esc(o.cid + ' ' + SYS[o.cid].name + ' · ' + PN(o.purpose) + ' · Tag ' + o.tag + ' · Auto DDL 單號 ' + o.id) + (o.from ? ' · 退回單號 <a data-do="open" data-arg="' + esc(o.from) + '">' + esc(o.from) + '</a> 的部署' : '') + (o.exc ? ' · 例外退版：' + esc(o.exc.reason) : '') + '</div></div>';
+  if (ro) h += '<p class="ro">唯讀：這一頁就是稽核證據。每一步由平台記錄是誰、哪一天、看了什麼。</p>';
+  h += '<section class="card"><ol class="sop">';
+  stepsOf(o).forEach((s, i) => {
+    h += '<li><span class="mark ' + s.st + '">' + (s.st === 'done' ? '✓' : s.st === 'bad' ? '!' : i + 1) + '</span><div><h3>' + esc(s.n) + '</h3><p>' + esc(s.t) + '</p>' + (s.e ? '<p class="ev">' + esc(s.e) + '</p>' : '') +
+      (s.objs ? objTable(o) : '') + (s.form && v.closing && !ro ? closeFormHtml(o) : '') + '</div></li>';
+  });
+  h += '</ol></section>';
+  h += '<section class="card"><details class="log"' + (ro ? ' open' : '') + '><summary>完整紀錄（' + o.log.length + ' 筆）</summary><table class="logt">' + o.log.map(l => '<tr><td style="white-space:nowrap">' + dl(l[0]) + '</td><td style="white-space:nowrap">' + esc(RN(l[1])) + '</td><td>' + esc(l[2]).replace(/\[\[([0-9a-f]{7}|—)\]\]/g, '<span class="mono">$1</span>') + '</td></tr>').join('') + '</table></details></section>';
+  return h;
+}
+
+/* ---------- 底部：一句話 + 一個主按鈕（其他做法收在選單裡） ---------- */
+const BTN = (a, cls) => '<button class="btn ' + (cls || '') + '" data-do="' + a[0] + '" data-arg="' + esc(a[1]) + '"' + (a[3] ? ' disabled' : '') + '>' + esc(a[2]) + '</button>';
+function barOf(o){
+  const v = V(), me = S.role;
+  if (me === 'aud') return null;
+  if (v.closing){ const m = v.closing; return {text:'填好結果就可以結束這張異動。', acts:[['closeDo', '', '確認結束', !closeReady(m)], ['closeCancel', '', '取消']]}; }
+  const n = nextOf(o), lab = i => '#' + (i + 1) + ' ' + o.objs[i].obj;
+  const held = o.objs.map((x, i) => i).filter(i => o.objs[i].hold);
+  if (held.length && (me === 'mgr' || me === 'pri')){
+    const i = v.row >= 0 && o.objs[v.row].hold ? v.row : held[0], why = ((v.hold || {}).reason || '').trim();
+    return {text:o.objs[i].obj + ' 還原前發現線上被改過。看過三份內容後決定。', acts:[['hold', i + '|approve', '核准覆蓋還原', !why], ['hold', i + '|keep', '保留現況並中止還原'], ['hold', i + '|redo', '重新整合修正']], showRow:i};
+  }
+  if (me === 'eng' && v.row >= 0 && !o.closed && o.sign === '已簽核'){
+    const x = o.objs[v.row], i = v.row;
+    if (x.blk && !x.cap) return {text:x.obj + ' 被執行前檢查擋下：線上和簽核時不同。可以用目前的線上內容重新比對，送主管重新簽核。', acts:[['recompare', String(i), '以目前線上內容重新比對']]};
+    if (runnable(o, x) && !x.hold && x.st !== 'Unknown') return {text:'你選了 ' + lab(i) + '。可以不照順序執行，平台會記下來。', acts:[['run', String(i), (x.st === 'Fail' ? '重新執行這一個：' : '執行這一個：') + lab(i)]].concat(n.acts.length ? [['unrow', '', '回到建議的下一步']] : [])};
+    if (['Success', 'RestoreFail'].indexOf(x.st) >= 0 && !isTbl(x) && !x.hold) return {text:'你選了 ' + lab(i) + '。還原的內容由平台帶入本輪還原基準，不用選版本。', acts:[['restore', String(i), '還原這一個：' + lab(i)], ['unrow', '', '回到建議的下一步']]};
+  }
+  const acts = n.acts.filter(a => ['again', 'page', 'holdDlg'].indexOf(a[0]) < 0).map(a => [a[0] === 'confirmRun' ? 'doRunAll' : a[0], a[1], a[2]]);
+  const who = n.who && n.who !== me ? '等' + RN(n.who) + '處理' : '';
+  let text = n.text;
+  if (o.sign === '已駁回') text = '這張異動已駁回。修改內容後，從全景的「平台已經準備好的異動」重新開始。';
+  return {text:text, acts:acts, who:who};
+}
+function barHtml(o){
+  const b = barOf(o), v = V();
+  if (!b) return '';
+  const main = b.acts[0], rest = b.acts.slice(1);
+  const many = rest.length > 1 && b.acts[0][0] !== 'hold' && b.acts[0][0] !== 'closeDo';
+  return '<div class="bar"><div class="in"><p>' + esc(b.text) + (b.who ? '<br><span class="whowait">' + esc(b.who) + '</span>' : '') + '</p>' +
+    (many ? '<span class="more">' + (v.more ? '<span class="menu">' + rest.map(a => '<button data-do="' + a[0] + '" data-arg="' + esc(a[1]) + '">' + esc(a[2]) + '</button>').join('') + '</span>' : '') + '<button class="btn" data-do="more">其他做法 ▾</button></span>' : rest.map(a => BTN(a)).join('')) +
+    (main ? BTN(main, main[0] === 'hold' ? 'warn' : 'go') : '') + '</div></div>';
+}
+
+/* ---------- 原型工具（正式系統沒有） ---------- */
+function toolsHtml(){
+  const v = V();
+  if (!v.tools) return '<button data-do="tools">原型工具</button>';
+  const sel = (b, val, opts) => '<select data-bind="' + b + '">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === val ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+  const cs = Object.keys(SYS), tc = S.tcid || cs[0], tf = SYS[tc].fabs.indexOf(S.tfab) >= 0 ? S.tfab : SYS[tc].fabs[0], ob = objsOf(tc, tf);
+  return '<button data-do="tools">原型工具 ✕</button><div class="pane">' +
+    '<label>身分 ' + sel('role', S.role, [['eng', '工程師'], ['mgr', '主管'], ['pri', 'Principal'], ['aud', '稽核／上層主管']]) + '</label>' +
+    '<label>下一次執行 ' + sel('next', S.next, [['Success', '成功'], ['Fail', '失敗'], ['Verify', '已更新但驗證失敗'], ['Timeout', '逾時']]) + '</label>' +
+    '<label>下一次還原 ' + sel('nextR', S.nextR, [['Success', '成功'], ['Fail', '失敗']]) + '</label>' +
+    '<label>逾時後自動查詢 ' + sel('pfail', v.probeFail ? '1' : '0', [['0', '查得到'], ['1', '查不到']]) + '</label>' +
+    '<label>有人直接改線上 ' + sel('tcid', tc, cs.map(c => [c, c])) + '</label><label>' + sel('tfab', tf, SYS[tc].fabs.map(f => [f, f])) + sel('tobj', ob.indexOf(S.tobj) >= 0 ? S.tobj : ob[0], ob.map(x => [x, x])) + '</label>' +
+    '<button class="btn" data-do="tamper">直接修改線上</button>' +
+    '<button class="btn" data-do="scan">定期掃描跑一次</button>' +
+    '<button class="btn" data-do="tick">日期前進一天（' + dl(S.day) + '）</button>' +
+    '<button class="btn" data-do="reset">回到初始狀態</button></div>';
+}
+
+/* ---------- 畫面與事件 ---------- */
+let TT = null;
+function toast(r){ S.toast = r && r.msg ? {ok:r.ok, msg:r.msg} : null; clearTimeout(TT); if (S.toast) TT = setTimeout(() => { S.toast = null; render(); }, r.ok ? 2800 : 5200); }
+function render(){
+  const v = V(), o = v.view === 'chg' ? order(v.id) : null;
+  document.getElementById('who').textContent = '你是：' + (ROLE[S.role] || S.role);
+  document.getElementById('crumb').innerHTML = o ? '<a data-do="map">全景</a> › ' + esc((o.cp || '—') + ' · ' + o.fab) : '全景';
+  const err = DATA_ERRORS.length ? '<section class="card" style="border:2px solid var(--no)"><h2>資料檔有 ' + DATA_ERRORS.length + ' 個問題</h2><ul>' + DATA_ERRORS.slice(0, 12).map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></section>' : '';
+  document.getElementById('main').innerHTML = err + (o ? chgHtml(o) : mapHtml());
+  let bar = o ? barHtml(o) : '';
+  if (!o && v.obj && v.cell && S.role === 'eng'){
+    const a = v.cell.split('|'), why = canRollback(a[0], a[1], v.obj);
+    bar = '<div class="bar"><div class="in"><p>' + (why ? esc(v.obj + '：' + why + '。') : esc(v.rb ? '填好版本和原因，送主管簽核。' : v.obj + ' 可以退回上一格（' + a[1] + ' 自己的部署前備份）。退版單一樣要主管簽核。')) + '</p>' + (why ? '' : BTN(['rb', '', v.rb ? '開立例外退版單' : '退回上一格：' + v.obj, v.rb && !(v.rb.target && v.rb.reason.trim())], 'go')) + '</div></div>';
+  }
+  document.getElementById('bar').innerHTML = bar;
+  document.getElementById('toast').innerHTML = S.toast ? '<div class="toast' + (S.toast.ok ? '' : ' no') + '">' + esc(S.toast.msg) + '</div>' : '';
+  document.getElementById('tools').innerHTML = toolsHtml();
+}
+function go(name, arg){
+  const v = V(), o = v.view === 'chg' ? order(v.id) : null;
+  let r = null;
+  if (name === 'map'){ v.view = 'map'; v.row = -1; v.closing = null; v.more = false; }
+  else if (name === 'cell'){ v.cell = v.cell === arg ? '' : arg; v.obj = ''; v.rb = null; }
+  else if (name === 'obj'){ v.obj = v.obj === arg ? '' : arg; v.rb = null; }
+  else if (name === 'open'){ v.view = 'chg'; v.id = arg; v.row = -1; v.closing = null; v.hold = null; v.more = false; S.sel = arg; window.scrollTo(0, 0); }
+  else if (name === 'row'){ v.row = v.row === +arg ? -1 : +arg; v.more = false; v.hold = null; }
+  else if (name === 'unrow'){ v.row = -1; }
+  else if (name === 'more'){ v.more = !v.more; }
+  else if (name === 'closeDlg'){ v.closing = {out:arg === 'partial' || fullCheck(o) ? 'partial' : 'done', ver:'', note:'', reason:''}; v.more = false; }
+  else if (name === 'closeCancel'){ v.closing = null; }
+  else if (name === 'closeDo'){ S.sel = o.id; r = closeOrder(o, v.closing); if (r.ok){ v.closing = null; scan(); } }
+  else if (name === 'hold'){ const a = arg.split('|'); S.sel = o.id; r = decideHold(o, +a[0], a[1], (v.hold || {}).reason); if (r.ok) v.hold = null; }
+  else if (name === 'start'){
+    const a = arg.split('|'), p = prepForm(a[0], a[2], a[1], a[3]);
+    S.form = p.f; r = createOrder();
+    if (r.ok){ v.view = 'chg'; v.id = S.sel; v.row = -1; if (p.skip.length) log(order(S.sel), 'sys', '平台自動略過：' + p.skip.join('、')); log(order(S.sel), 'sys', '平台自動帶入：' + a[1] + ' 的 CID、廠、核准範圍；Tag ' + p.f.tag + '；' + p.f.files.length + ' 個合法檔案；資料表排在最前面'); }
+  }
+  else if (name === 'rb'){
+    const c = v.cell.split('|');
+    if (!v.rb){ act('rbopen', c[0] + '|' + c[1] + '|' + v.obj); if (S.modal && S.modal.exc){ v.rb = S.modal; render(); return; } }
+    else S.modal = v.rb;
+    const before = S.orders.length; act('rbcreate');
+    if (S.orders.length > before){ v.rb = null; v.view = 'chg'; v.id = S.sel; v.row = -1; }
+    return;
+  }
+  else if (name === 'scan'){ const n = scan(); r = ok('定期掃描完成：' + n + ' 個流程外修改'); }
+  else if (name === 'tools'){ v.tools = !v.tools; }
+  else if (name === 'tamper'){ act('tamper'); return; }
+  else if (name === 'tick'){ act('tick'); return; }
+  else if (name === 'reset'){ const t = v.tools; S = initState(); V().tools = t; scan(); r = ok('已回到初始狀態'); }
+  else {
+    /* run / restore / probe / sign / recompare / doRunAll / restoreAll / rborder：交給舊版的 act()，規則完全相同 */
+    S.sel = o.id; v.more = false;
+    if (name === 'rborder'){ act('rborder'); act('rbocreate'); v.id = S.sel; v.row = -1; return; }
+    act(name, arg); autoProbe(o);
+    if (name === 'recompare' || name === 'run' || name === 'restore') v.row = -1;
+    scan(); render(); return;
+  }
+  if (r) toast(r);
+  render();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest ? e.target.closest('[data-do]') : null;
+  if (!t || t.disabled) return;
+  e.preventDefault();
+  go(t.dataset.do, t.dataset.arg);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.do === 'cell') go('cell', e.target.dataset.arg); });
+document.addEventListener('input', e => {
+  const t = e.target, b = t.dataset && t.dataset.bind, v = V();
+  if (b === 'cnote' || b === 'creason'){ v.closing[b === 'cnote' ? 'note' : 'reason'] = t.value; const bt = document.querySelector('[data-do="closeDo"]'); if (bt) bt.disabled = !closeReady(v.closing); }
+  else if (b === 'hreason'){ v.hold = {reason:t.value}; const bt = document.querySelector('[data-do="hold"][data-arg$="|approve"]'); if (bt) bt.disabled = !t.value.trim(); }
+  else if (b === 'rbreason'){ v.rb.reason = t.value; const bt = document.querySelector('[data-do="rb"]'); if (bt) bt.disabled = !(v.rb.target && t.value.trim()); }
+});
+document.addEventListener('change', e => {
+  const t = e.target, b = t.dataset && t.dataset.bind, v = V();
+  if (!b || ['cnote', 'creason', 'hreason', 'rbreason'].indexOf(b) >= 0) return;
+  if (b === 'cver') v.closing.ver = t.value;
+  else if (b === 'rbt') v.rb.target = t.value;
+  else if (b === 'ptag') v.tag[t.dataset.key] = t.value;
+  else if (b === 'role'){ S.role = t.value; v.closing = null; v.hold = null; v.more = false; }
+  else if (b === 'next') S.next = t.value;
+  else if (b === 'nextR') S.nextR = t.value;
+  else if (b === 'pfail') v.probeFail = t.value === '1';
+  else if (b === 'tcid'){ S.tcid = t.value; S.tfab = SYS[S.tcid].fabs[0]; S.tobj = objsOf(S.tcid, S.tfab)[0]; }
+  else if (b === 'tfab'){ S.tfab = t.value; S.tobj = objsOf(S.tcid, S.tfab)[0]; }
+  else if (b === 'tobj') S.tobj = t.value;
+  render();
+});
+S = initState(); scan();
+/* 網址 #異動單號 直接打開那張異動（方便分享給稽核） */
+if (location.hash && order(location.hash.slice(1))){ V().view = 'chg'; V().id = location.hash.slice(1); }
+render();
+</script>
+</body>
+</html>
