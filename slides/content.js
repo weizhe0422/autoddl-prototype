@@ -44,11 +44,11 @@ window.DECK = {
       kicker: "一張單的一生",
       title: "五個階段，每一頁都有「下一步」",
       steps: [
-        ["開單", "工程師", "平台帶入可選的檔案與 CP 單"],
+        ["開單", "工程師", "平台帶入可選的檔案與 Change Platform 單"],
         ["檢查", "平台", "和各廠線上內容比對"],
-        ["簽核", "主管", "看差異後簽核或退單"],
+        ["簽核", "主管", "看差異後簽核或駁回"],
         ["執行", "工程師", "逐個物件 Run，順序自己決定"],
-        ["結案", "工程師", "更新版本紀錄、回寫 CP 單"] ],
+        ["結案", "工程師", "更新版本紀錄、回寫 Change Platform 單"] ],
       foot: "Junior 照「下一步」按，Senior 直接點表格。兩邊是同一個動作。" },
 
     { type: "divider",
@@ -80,34 +80,34 @@ window.DECK = {
     { type: "demo", kicker: "3 · 開單", title: "一個入口，平台帶入，人只決定順序",
       scene: "open", box: [880, 760],
       notes: [
-        { mark: "cp",    title: "只列合法的 CP 單", text: "這個 CID、這個廠、還沒過期的單" },
+        { mark: "cp",    title: "只列合法的 Change Platform 單", text: "這個 CID、這個廠、還沒過期的單" },
         { mark: "tree",  title: "檔案先和線上比對", text: "和線上相同的不能勾，別廠的資料夾直接隱藏" },
         { mark: "order", title: "排執行順序", text: "被依賴的物件排前面；資料表固定先執行" } ] },
 
     { type: "demo", kicker: "4 · 簽核", title: "主管簽核，看的是和線上的差異",
       scene: "sign", box: [1080, 560],
       notes: [
-        { mark: "next", title: "下一步只給主管該做的事", text: "簽核或退單；用 D Tag 上線會提醒" },
+        { mark: "next", title: "下一步只給主管該做的事", text: "簽核或駁回；用 D Tag 上線會提醒" },
         { mark: "diff", title: "比對線上", text: "差異是和該廠實際內容比，不是和上一個 Tag" } ] },
 
     { type: "demo", kicker: "5 · 執行", title: "照下一步，或直接點任一列",
       scene: "order", box: [960, 740],
       notes: [
         { mark: "next", title: "下一步建議下一個物件", text: "照開單順序，Fail 的優先重跑" },
-        { mark: "fail", title: "Fail 已自動還原", text: "程式物件失敗時，平台自動回到基準" },
+        { mark: "fail", title: "Fail 已自動還原", text: "程式物件失敗時，平台自動回到部署前備份" },
         { mark: "run",  title: "任一列都能單獨 Run", text: "跳過順序也可以，但會記進紀錄" } ] },
 
     { type: "demo", kicker: "5 · 執行", title: "被擋下時，一定有出口",
       scene: "blocked", box: [1080, 720],
       notes: [
-        { mark: "block", title: "就緒檢查擋下", text: "線上被人改過，平台不覆蓋，什麼都沒變更" },
+        { mark: "block", title: "執行前檢查擋下", text: "線上被人改過，平台不覆蓋，什麼都沒變更" },
         { mark: "exit",  title: "出口就在旁邊", text: "以目前線上內容重新比對，送主管重新簽核" } ] },
 
     { type: "demo", kicker: "6 · 退版", title: "退回的是部署前的自動備份",
       scene: "rollback", box: [1000, 720],
       notes: [
         { mark: "target", title: "版本由平台帶出", text: "每次部署前自動備份線上正在跑的內容，不用選 Tag" },
-        { mark: "cp",     title: "只選 CP 單", text: "不審內容，主管簽核後照常執行" },
+        { mark: "cp",     title: "只選 Change Platform 單", text: "不審內容，主管簽核後照常執行" },
         { title: "只退一層", text: "要回到更早的版本，就重新上傳那一版，走一次新流程" } ] },
 
     { type: "demo", kicker: "6 · 退版", title: "線上被改過？例外也走流程",
@@ -125,7 +125,7 @@ window.DECK = {
       items: [
         "「我已確認差異」要記錄確認者與時間",
         "MR 實際由誰審查、在 GitLab 的哪個流程",
-        "退版是否一定要 CP 單與主管簽核",
+        "退版是否一定要 Change Platform 單與主管簽核",
         "流程外修改要不要定期掃描、主動通知",
         "資料表要不要提供還原與退版；Package 歸在程式物件還是另外處理",
         "正式版接 DBA API，取代原型的模擬結果" ] },

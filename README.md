@@ -86,9 +86,9 @@ window.AUTODDL_DATA = {
     {
       id: "9020", date: "2026-11-29",
       type: "",                        // 選填，畫面會依物件自動顯示「程式物件」或「資料表」
-      purpose: "keep",                 // keep 正式上線／restore 測試後還原／rollback 退版
+      purpose: "keep",                 // keep 正式上線／restore PI Run（在正式環境測試，測完還原）／rollback 退版
       cid: "C2001", fab: "F99", tag: "M1.4.0.0", cp: "CP-2430",
-      sign: "已簽核",                  // 待簽核／已簽核／已退單
+      sign: "已簽核",                  // 待簽核／已簽核／已駁回（舊資料寫「已退單」也可以）
       closed: false,
       objects: [                       // 依執行順序排列
         {
@@ -96,7 +96,7 @@ window.AUTODDL_DATA = {
           status: "Success",           // Wait／Success／Fail
           runs: 1,                     // 已執行次數
           before: "...",               // 開單時該廠線上的內容；新建的物件填 null
-          backup: "...",               // 第一次 Run 前自動備份的內容；還沒 Run 填 null
+          backup: "...",               // 部署前備份：第一次 Run 前自動備份的內容；還沒 Run 填 null
           note: ""
         }
       ],
@@ -130,14 +130,30 @@ window.AUTODDL_DATA = {
 | `upload` | 上傳新版：影響範圍、差異、確認 | 任一 CID 有 M 或 D Tag | `impact`、`diff`、`confirm` |
 | `old` | 上傳舊檔被擋下 | 某個程式物件檔案在較舊的 Tag 裡內容不同 | `block`、`revert` |
 | `mr` | 緊急修正的 MR 等主管審 | 同 `upload` | `review` |
-| `open` | 開單四步與執行順序 | 某廠有今天執行的 CP 單，且 M Tag 有和線上不同的檔案 | `cp`、`tree`、`order` |
+| `open` | 開單四步與執行順序 | 某廠有今天執行的 Change Platform 單，且 M Tag 有和線上不同的檔案 | `cp`、`tree`、`order` |
 | `sign` | 主管簽核 | 一張待簽核的單 | `next`、`diff` |
 | `order` | 單子執行中 | 一張已簽核、未結案的單（預設挑物件最多的） | `next`、`fail`、`run` |
-| `blocked` | 就緒檢查擋下 | 一張已簽核、還有物件沒 Success 的單 | `block`、`exit` |
+| `blocked` | 執行前檢查擋下 | 一張已簽核、還有物件沒 Success 的單 | `block`、`exit` |
 | `log` | 單子的紀錄 | 一張已簽核、至少兩個物件沒 Success 的單 | `skip` |
 | `version` | 版本現況 | 任何版本紀錄 | `rollback`、`drift` |
 | `rollback` | 退回部署前備份 | 某物件的版本紀錄有 `prev`，且線上沒有流程外修改 | `target`、`cp` |
 | `exception` | 流程外修改的例外退版 | 某物件的版本紀錄有 `prev` | `choose`、`reason` |
+
+## 畫面上的用詞
+
+| 用詞 | 意思 |
+|---|---|
+| 程式物件／資料表 | Procedure、View、Function／Table（GitLab 資料夾仍是 `/MAJOR`、`/MINOR`） |
+| 部署前備份 | 每個物件第一次 Run 前，平台自動備份的線上內容；還原和退版都回到它 |
+| 還原 | 單子還沒結案，把物件回到部署前備份 |
+| 退版 | 已經結案，回到最近一次部署前備份 |
+| 駁回 | 主管不同意這張單，要重新開單 |
+| 要求修改 | MR 審查沒過，作者修改後重新上傳 |
+| 執行前檢查 | 每次 Run 前平台自動做的檢查：已簽核、Change Platform 單是今天、線上內容沒被改、沒有其他單在用 |
+| 流程外修改 | 線上內容沒有經過 Auto DDL 部署 |
+| 內容代碼 | 例如 `a267dcf`，由內容算出；內容相同，代碼就相同 |
+| PI Run | 在正式環境測試，測完要全部還原才能結案 |
+| 正式版／開發版 | M 開頭（master）／D 開頭（develop）的 Tag |
 
 ## 原型的限制
 
