@@ -101,6 +101,13 @@ const T = reporter('v2 時間線版（全景、異動頁）');
   T((await p.locator('#crumb [data-do="new"]').count()) === 0, '主管看不到「＋ 開單」');
   await role('eng'); await reset(); await go('map');
 
+  /* ---------- 全景最上面：進行中的異動，點一下就進去執行 ---------- */
+  T((await p.locator('a.oline').count()) === (await ev("S.orders.filter(o => !o.closed && o.sign !== '已駁回').length")), '全景最上面列出每一張進行中的異動');
+  T(/輪到你/.test(await p.locator('a.oline').first().innerText()), '輪到工程師的異動排在最前面，標「輪到你」');
+  await p.locator('a.oline[data-arg="9020"]').click();
+  T((await ev("V().view")) === 'chg' && (await ev("V().id")) === '9020', '點一行就進到那張異動的異動頁');
+  await go('map');
+
   /* ---------- 異動頁：9020（正式上線，一個 Fail） ---------- */
   await go('open', '9020');
   await note('異動頁：執行中（9020，6 個物件，一個 Fail）');

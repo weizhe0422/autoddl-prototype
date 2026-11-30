@@ -68,6 +68,11 @@ a,.link{color:var(--brand);cursor:pointer;text-decoration:underline;text-underli
 .arrow{color:var(--quiet);font-size:12px}
 .chg{display:flex;flex-direction:column;gap:6px;margin-top:6px}
 .chg a{display:block}
+.oline{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);text-decoration:none;color:var(--ink)}
+.oline:hover{border-color:var(--brand)}
+.oline .ost{margin-left:auto;padding-left:16px;font-size:13px;color:var(--quiet)}
+.oline.mine{border-color:var(--brand)}
+.oline.mine .ost{color:var(--brand);font-weight:600}
 /* 異動頁 */
 .hd h1{font:600 24px var(--serif)}
 .hd .ids{margin-top:4px;font-size:13.5px;color:var(--ink2)}
@@ -208,6 +213,16 @@ function mapHtml(){
     '<div class="kpi"><b>' + k.exc + '</b><span>進行中、有失敗或例外</span></div>' +
     '<div class="kpi"><b>' + k.drift + '</b><span>流程外修改（' + (v.scanAt === null ? '還沒掃描' : '掃描於 ' + dl(v.scanAt)) + '）</span></div></div>';
   h += '<p class="brief">本週摘要（每週一自動寄給團隊各層主管）：共 ' + k.total + ' 次異動，' + k.closed + ' 次結案，其中 ' + k.rate + '% 全程沒有例外；目前 ' + k.exc + ' 張有失敗或例外待處理，掃描到 ' + k.drift + ' 個流程外修改。</p>';
+  /* 進行中的異動：每張一行，輪到自己的排最前面；點了就進異動頁，底部按鈕就是下一步 */
+  const oo = S.orders.filter(o => !o.closed && o.sign !== '已駁回').map(o => ({o:o, n:nextOf(o)}));
+  oo.sort((a, b) => ((b.n.who === me && b.n.acts.length) - (a.n.who === me && a.n.acts.length)));
+  if (oo.length){
+    const list = '<section class="card"><h2>進行中的異動</h2><div class="chg">' + oo.map(z => {
+      const o = z.o, mine = z.n.who === me && z.n.acts.length, st = o.sign === '待簽核' ? '等主管簽核' : (z.n.who && z.n.who !== me ? '等' + RN(z.n.who) : (z.n.acts[0] ? '下一步：' + z.n.acts[0][2] : '進行中'));
+      return '<a class="oline' + (mine ? ' mine' : '') + '" data-do="open" data-arg="' + esc(o.id) + '"><b>' + esc((o.cp || '—') + ' · ' + o.fab) + '</b> <span class="sub">' + esc(o.cid + ' ' + SYS[o.cid].name + ' · ' + PN(o.purpose) + ' · ' + o.objs.filter(x => x.st === (isKeep(o) ? 'Success' : 'Restored')).length + '/' + o.objs.length) + '</span><span class="ost">' + (mine ? '輪到你：' : '') + esc(st) + '</span></a>';
+    }).join('') + '</div></section>';
+    h = me === 'aud' ? h + list : list + h;
+  }
   if (me === 'eng'){
     const rc = readyCps();
     if (rc.length){
