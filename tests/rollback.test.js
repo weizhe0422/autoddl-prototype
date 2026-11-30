@@ -2,7 +2,7 @@
  * 已結案之後的退版（從 Order List）：
  *   把範例單 9020 跑完並結案 → 「退回這張單部署前的版本」→ 開出退版單（照部署順序倒過來）→
  *   主管簽核 → 執行 → 結案 → 版本現況的最近結案變成退版單。
- * 接著從版本現況退單一物件：一般退版、線上有流程外修改的例外退版。
+ * 接著從版本現況退單一物件：部署前備份是流程外版本、線上有流程外修改，兩種都要走例外退版。
  * 執行：node tests/rollback.test.js
  */
 const L = require('./lib');
@@ -53,13 +53,18 @@ const L = require('./lib');
   const cells = ((await p.locator('main').innerText()).match(/最近結案\s*Tag 部署前備份 · 單號 9021/g) || []).length;
   T(cells === 6, '版本現況：6 個物件的最近結案都變成退版單 9021', cells + ' 個');
 
-  /* 從版本現況退單一物件：一般退版，以及線上有流程外修改的例外退版 */
+  /* 從版本現況退單一物件。範例資料裡兩個物件都不能一鍵退版：
+     F12 的部署前備份是流程外版本（沒有經過 MR），F77 線上有流程外修改。兩者都要走例外退版。 */
   await p.selectOption('#v-cid', 'C5678');
-  await U.step('版本現況：一般退版', async () => {
-    await p.getByRole('button', {name:/^退回部署前備份/}).first().click();
-    await p.getByRole('button', {name:'開立退版單', exact:true}).click();
+  T(!(await p.getByRole('button', {name:/^退回部署前備份/}).count()), '版本現況：部署前備份是流程外版本時，沒有一鍵退版');
+  await U.step('版本現況：部署前備份是流程外版本，要走例外退版', async () => {
+    await p.getByRole('button', {name:'部署前備份是流程外版本，需要先決定'}).first().click();
+    T(await p.getByRole('button', {name:'開立例外退版單'}).isDisabled(), '流程外備份：沒選版本、沒寫原因之前不能開單');
+    await p.locator('input[data-bind="rbt"][value="prev"]').check();
+    await p.fill('#rb-reason', '要回到部署前實際在跑的版本（測試）');
+    await p.getByRole('button', {name:'開立例外退版單'}).click();
   });
-  await U.has(/已開立退版單 9022/, '版本現況：單一物件可以開退版單，不用選版本');
+  await U.has(/已開立例外退版單 9022/, '流程外備份：選了版本、寫了原因才開得出單，主管簽核時看得到原因');
   await p.getByRole('button', {name:'版本現況'}).click();
   await p.selectOption('#v-cid', 'C5678');
   await U.step('版本現況：例外退版', async () => {

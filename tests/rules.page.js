@@ -220,7 +220,7 @@ const sa = mk(C, 'F12', 'CP-2418', 'keep', 'M9.8.1.0', [P, P2]); sign(sa); S.day
 S.sel = sa.id; S.next = 'Fail'; act('doRunAll'); S.next = 'Success';
 T(sa.objs[0].st === 'Fail' && sa.objs[1].st === 'Wait', '依序執行：遇到失敗就停，後面的物件不會執行'); S.day = 0;
 const tb = mk(C, 'F99', 'CP-2410', 'keep', 'M9.8.1.0', ['MINOR/ALL/T_ACC.sql']); sign(tb); S.next = 'Verify'; runObj(tb, 0); S.next = 'Success';
-T(tb.objs[0].st === 'Fail' && liveOf(C, 'F99', 'T_ACC') === tb.objs[0].newKey && /人工確認/.test(tb.objs[0].note), '資料表已更新但驗證失敗：不會自動還原，要人工確認');
+T(tb.objs[0].st === 'Manual' && liveOf(C, 'F99', 'T_ACC') === tb.objs[0].newKey && /人工確認/.test(tb.objs[0].note), '資料表已更新但驗證失敗：不會自動還原，標為「已變更待人工確認」');
 r = restoreObj(tb, 0); T(!r.ok && /資料表不提供還原/.test(r.msg), '資料表不提供還原', r.msg);
 
 /* ---------- 退版的條件與例外退版 ---------- */
@@ -282,5 +282,89 @@ S.role = 'mgr'; act('mrreject', String(rm.id)); S.role = 'eng'; T(rm.st === 'rej
 act('mrmerge', String(rm.id)); T(rm.st === 'rejected' && !rm.tag, '已經被要求修改的 MR 不能再通過');
 act('mrmerge', String(um.id)); T(um.tag === 'M1.1.0.2' && !tagsOf(C)['M1.1.0.3'], '已經合併的 MR 不會被重複合併');
 act('mrfix', String(rm.id)); T(rm.st === 'closed' && edState().chg[UP] === proc('XXX_SP', 'needs-rework') && !(edState().seen || {})[UP], '作者把修改載回來重新上傳，要重新確認差異');
+
+/* ---------- 批評後補上的規則（2026-11-30） ---------- */
+const DD = '資深 D（代理主管）', as = (role, name) => { S.role = role; S.who[role] = name; };
+/* J1 個人身分與職務分離 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.0.0', {[P]:proc('ACC_SP', 'j1')});
+as('eng', DD); const j1 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.0.0', [P]);
+T(j1.by === DD && j1.log[0][3] === DD, '紀錄記下是哪一個人，不只是角色', j1.log[0][3]);
+as('mgr', DD); r = signOrder(j1, true); T(!r.ok && j1.sign === '待簽核', '同一個人不能簽核自己開的單（例如代理主管的資深工程師）', r.msg);
+r = signOrder(j1, false); T(r.ok && j1.sign === '已駁回', '自己開的單仍然可以駁回（撤回）');
+as('eng', DD); const j1b = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.0.0', [P]); as('mgr', ROLE.mgr); r = signOrder(j1b, true);
+T(r.ok && j1b.signBy === ROLE.mgr, '由另一位主管簽核才通過，簽核者記在單上');
+as('eng', ROLE.eng);
+/* 緊急修正：送 MR 的人不能自己審；審內容的主管不能再簽部署 */
+reset(); scope(C, 'CP-2410', 'XXX_SP');
+const eu = edState(); eu.cid = C; eu.branch = 'master'; eu.chg = {[UP]:proc('XXX_SP', 'urgent-j1')}; eu.seen = {[UP]:true}; eu.msg = '緊急修正 J1'; eu.urg = true; eu.cur = UP;
+as('eng', DD); act('mrsubmit'); const ju = S.mrs[0];
+as('mgr', DD); act('mrmerge', String(ju.id)); T(ju.st === 'review', '緊急修正：送 MR 的人不能自己審核（即使有主管身分）');
+as('mgr', ROLE.mgr); act('mrmerge', String(ju.id)); T(ju.st === 'merged' && ju.revBy === ROLE.mgr, '緊急修正：由另一位主管審核，審核者記在 MR 上');
+as('eng', ROLE.eng); const ju2 = mk(C, 'F99', 'CP-2410', 'keep', ju.tag, [UP]);
+as('mgr', ROLE.mgr); r = signOrder(ju2, true); T(!r.ok && ju2.sign === '待簽核', '緊急修正：審核內容的主管不能再簽這個 Tag 的部署', r.msg);
+as('mgr', DD); r = signOrder(ju2, true); T(r.ok, '緊急修正：由另一位主管簽部署');
+as('eng', ROLE.eng);
+/* J2 稽核身分只能看 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.1.0', {[P]:proc('ACC_SP', 'j2')});
+const j2 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.1.0', [P]); S.role = 'aud';
+T(!signOrder(j2, true).ok && !runObj(j2, 0).ok && !closeOrder(j2, {out:'done', ver:'pass', note:'x'}).ok, '稽核身分不能簽核、執行、結案');
+S.form = {type:'', cid:C, fab:'F99', cp:'CP-2410', purpose:'keep', tag:'M9.10.1.0', files:[P]}; T(!createOrder().ok, '稽核身分不能開單');
+T(evidence(j2).some(e => e[1] === '主管簽核' && e[0] === 'n'), '證據摘要：還沒簽核的單標示「✗ 主管簽核」');
+sign(j2); T(evidence(j2).some(e => e[1] === '主管簽核' && e[0] === 'y' && /和開單的人不同/.test(e[2])), '證據摘要：簽核者和開單者不同時標示 ✓');
+S.role = 'eng';
+
+/* J3 逾時後線上變成第三份內容：不接受、送主管，不能直接重跑覆蓋 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.2.0', {[P]:proc('ACC_SP', 'j3')});
+setLive(C, 'F99', 'ACC_SP', intern(proc('ACC_SP', 'j3-before')));
+const j3 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.2.0', [P]); sign(j3); S.next = 'Timeout'; runObj(j3, 0); S.next = 'Success';
+tamper('j3-hotfix'); r = probeObj(j3, 0); const x3 = j3.objs[0];
+T(!r.ok && x3.hold && x3.exp === x3.before && x3.st === 'Fail', '逾時後查到第三份內容：平台不把它當成預期，送主管決定', x3.note);
+r = runObj(j3, 0); T(!r.ok && liveOf(C, 'F99', 'ACC_SP') === intern(proc('ACC_SP', 'j3-hotfix')), '等主管決定時不能重跑，線上的第三份內容沒有被覆蓋');
+T(/等主管決定/.test(closeCheck(j3)), '等主管決定時不能結案');
+S.role = 'mgr'; r = decideHold(j3, 0, 'approve', '臨時修補已併進新版'); S.role = 'eng';
+tamper('j3-again'); r = runObj(j3, 0); T(!r.ok && x3.hold && !x3.ap, '主管核准後線上又被改：核准失效，重新送主管', r.msg);
+S.role = 'mgr'; decideHold(j3, 0, 'approve', '確認覆蓋'); S.role = 'eng'; const L3 = liveOf(C, 'F99', 'ACC_SP');
+r = runObj(j3, 0); T(r.ok && x3.st === 'Success' && x3.arc === L3 && !x3.ap, '主管核准後重新執行：被覆蓋的內容存檔', r.msg);
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.2.1', {[P]:proc('ACC_SP', 'j3b')});
+const j3b = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.2.1', [P]); sign(j3b); S.next = 'Timeout'; runObj(j3b, 0); S.next = 'Success'; tamper('j3b-hotfix'); probeObj(j3b, 0);
+S.role = 'mgr'; decideHold(j3b, 0, 'keep', ''); S.role = 'eng';
+T(j3b.objs[0].st === 'Kept' && !holder(C, 'F99', 'ACC_SP', null), '主管決定保留現況：物件不再被這張單占用');
+
+/* J4 資料表已更新但驗證失敗：不能重跑、不會標為取消，照實寫入版本紀錄 */
+reset(); scope(C, 'CP-2410', 'T_ACC'); addTag(C, 'M9.10.3.0', {['MINOR/ALL/T_ACC.sql']:table('T_ACC', 'J4')});
+const j4 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.3.0', ['MINOR/ALL/T_ACC.sql']); sign(j4); S.next = 'Verify'; runObj(j4, 0); S.next = 'Success';
+r = runObj(j4, 0); T(!r.ok && j4.objs[0].runs === 1, '資料表已變更待人工確認：不能重跑（避免同一個 DDL 執行兩次）');
+T(!cl(j4, 'done', 'pass').ok, '資料表已變更待人工確認：不能以「完成」結案');
+r = cl(j4, 'partial', 'fail', '資料表驗證失敗，人工確認中');
+T(r.ok && j4.objs[0].st === 'Manual' && recOf(C, 'F99', 'T_ACC') && recOf(C, 'F99', 'T_ACC').key === liveOf(C, 'F99', 'T_ACC') && recOf(C, 'F99', 'T_ACC').manual, '中止結案：資料表不標為取消，照資料庫實際內容寫入版本紀錄');
+setLive(C, 'F99', 'T_ACC', intern(table('T_ACC', 'J4X'))); T(drifted(C, 'F99', 'T_ACC'), '之後有人直接改這個資料表，平台偵測得到');
+
+/* J5 部署前備份是流程外版本：不能一鍵退版，要走例外 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.4.0', {[P]:proc('ACC_SP', 'j5')});
+setLive(C, 'F99', 'ACC_SP', intern(proc('ACC_SP', 'j5-rec'))); S.rec[C].F99.ACC_SP = {key:liveOf(C, 'F99', 'ACC_SP'), tag:'M9.0.0.9', order:'1', prev:null};
+tamper('j5-outside'); const j5 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.4.0', [P]);
+T(j5.drift.indexOf('ACC_SP') >= 0, '開單時記下哪些物件有流程外修改');
+S.role = 'mgr'; T(/成為這一輪的還原基準/.test(nextOf(j5).text), '主管簽核時看到：簽核後流程外內容會成為還原基準'); S.role = 'eng';
+sign(j5); runObj(j5, 0); cl(j5, 'done', 'pass');
+T(outsidePrev(recOf(C, 'F99', 'ACC_SP')) && /流程外版本/.test(rbItems(j5)[0].why), '部署前備份是流程外版本：不能從 Order List 一鍵退版', rbItems(j5)[0].why);
+S.modal = {kind:'rb', exc:false, target:'', reason:'', cid:C, fab:'F99', obj:'ACC_SP', cp:'CP-2410'}; act('rbcreate');
+T(S.modal && S.modal.exc === true && !S.orders.some(o => o.purpose === 'rollback'), '部署前備份是流程外版本：一般退版會被改成例外退版，要選版本、寫原因');
+S.modal = null;
+/* 同一輪第二張單：基準沿用第一張的，不會被誤判成流程外版本 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.5.0', {[P]:proc('ACC_SP', 'r1')}); addTag(C, 'M9.10.5.1', {[P]:proc('ACC_SP', 'r2')}); setLive(C, 'F99', 'ACC_SP', intern(proc('ACC_SP', 'r0')));
+const k1 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.5.0', [P]); sign(k1); runObj(k1, 0); cl(k1, 'done', 'pass');
+const k2 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.5.1', [P]); sign(k2); runObj(k2, 0); cl(k2, 'done', 'pass');
+T(!rbItems(k2)[0].why, '同一輪第二張單結案後可以一般退版（基準是本輪第一次變更前，不是流程外版本）', rbItems(k2)[0].why);
+
+/* J6 執行日已過還沒結案：提醒 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.6.0', {[P]:proc('ACC_SP', 'j6')});
+const j6 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.6.0', [P]); sign(j6); runObj(j6, 0); S.day += 3;
+T(overdue(j6) === 3 && /執行日已經過了 3 天/.test(nextOf(j6).text), '執行日已過還沒結案：下一步提醒，物件仍被占用'); S.day -= 3;
+
+/* J7 退版單簽核文字顯示原單號 */
+reset(); scope(C, 'CP-2410', 'ACC_SP'); addTag(C, 'M9.10.7.0', {[P]:proc('ACC_SP', 'j7')}); setLive(C, 'F99', 'ACC_SP', intern(proc('ACC_SP', 'j7-0')));
+const j7 = mk(C, 'F99', 'CP-2410', 'keep', 'M9.10.7.0', [P]); sign(j7); runObj(j7, 0); cl(j7, 'done', 'pass');
+S.sel = j7.id; act('rborder'); act('rbocreate'); const j7r = order(S.sel); S.role = 'mgr';
+T(j7r.from === j7.id && nextOf(j7r).text.indexOf('退回單號 ' + j7.id) >= 0, '退版單：主管看到的是原單號，不是物件名稱'); S.role = 'eng';
 
 return R;

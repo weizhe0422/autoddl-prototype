@@ -22,16 +22,16 @@ node rules.test.js     # 只跑其中一個
 
 | 檔案 | 檢查什麼 | 項數 |
 |---|---|---:|
-| `rules.test.js`（內容在 `rules.page.js`） | **SOP 規則**。不點畫面，直接呼叫原型裡的函式，確認規則由程式邏輯保證。對照 `docs/RULES.md`。 | 131 |
+| `rules.test.js`（內容在 `rules.page.js`） | **SOP 規則**。不點畫面，直接呼叫原型裡的函式，確認規則由程式邏輯保證。對照 `docs/RULES.md`。 | 160 |
 | `flow.test.js` | **畫面流程**。一張 PI Run 單從開單到結案，中間發生逾時、線上被人改過、主管核准覆蓋還原。 | 21 |
 | `offline.test.js` | 離線版基本功能：不連網路、資料檔沒錯、能執行、能退版、Preview SQL、字型從本機載入。 | 9 |
 | `mixed.test.js` | 程式物件和資料表開在同一張單：資料表先執行、PI Run 不能含資料表。 | 7 |
-| `rollback.test.js` | 已結案之後的退版：從 Order List 退整張單；從版本現況退單一物件，包含線上有流程外修改的例外退版。 | 11 |
+| `rollback.test.js` | 已結案之後的退版：從 Order List 退整張單；從版本現況退單一物件，部署前備份是流程外版本、線上有流程外修改，兩種都走例外退版。 | 13 |
 | `template.test.js` | 換資料：`data.template.js` 能正常使用；資料檔寫錯時畫面會說明。 | 4 |
 | `slides.test.js` | 簡報裡每個即時畫面都載入完成，而且真的有內容。 | 15 |
 | `ui-inventory.js` | 不是測試。盤點目前每個畫面有幾個按鈕，寫回 `docs/UI-INVENTORY.md`。 | — |
 
-合計 198 項。共用的工具在 `lib.js`。
+合計 229 項。共用的工具在 `lib.js`。
 
 ## 四個驗收情境
 

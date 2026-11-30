@@ -88,6 +88,8 @@ tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
 .st.Unknown{color:var(--wait);background:var(--wait-soft);border-style:dashed}
 .st.RestoreFail{color:var(--no);background:var(--no-soft);border-style:dashed}
 .st.Kept,.st.Cancelled{color:var(--quiet)}
+.st.Manual{color:var(--no);background:var(--no-soft);border-style:dashed}
+.evt{width:100%;border-collapse:collapse;font-size:13px}.evt td{padding:4px 6px;border-bottom:1px solid var(--rule);vertical-align:top}.evt td:first-child{width:24px;font-weight:700}.evt .y{color:var(--ok)}.evt .n{color:var(--no)}.evt .w{color:var(--wait)}
 dl.vs{min-width:250px;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0 0 6px;font-size:13px}
 dl.vs dt{color:var(--quiet);white-space:nowrap}
 dl.vs dd{margin:0}
@@ -434,7 +436,7 @@ button[title],a[title]{cursor:pointer}
 <script>
 (function(){
 'use strict';
-const VERSION = 15;
+const VERSION = 16;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const $ = id => document.getElementById(id);
 const ok = (m, x) => Object.assign({ok:true, msg:m}, x || {}), no = m => ({ok:false, msg:m});
@@ -512,7 +514,14 @@ const DATA_ERRORS = validateData();
 const WD = ['日', '一', '二', '三', '四', '五', '六'];
 function dl(d, full){ const t = new Date(T0 + d * 864e5); const m = t.getUTCMonth() + 1, dd = t.getUTCDate(); return (full ? t.getUTCFullYear() + '/' : '') + m + '/' + (dd < 10 ? '0' : '') + dd + (full ? '' : '（' + WD[t.getUTCDay()] + '）'); }
 const objName = path => path.split('/').pop().replace(/\.[^.]+$/, '');
-const ROLE = Object.assign({eng:'工程師', mgr:'主管'}, D.roles || {});
+const ROLE = Object.assign({eng:'工程師', mgr:'主管', aud:'稽核（唯讀）'}, D.roles || {});
+/* 使用者：每個動作記下「哪一個人」，不只是角色。正式系統會是登入帳號。
+   一個人可以同時有兩種角色（例如代理主管的資深工程師），所以職務分離要比對人，不是比對角色。 */
+const PEOPLE = (D.people && D.people.length ? D.people : [
+  {name:ROLE.eng, roles:['eng']}, {name:'工程師 B', roles:['eng']},
+  {name:ROLE.mgr, roles:['mgr']}, {name:'資深 D（代理主管）', roles:['eng', 'mgr']},
+  {name:ROLE.aud, roles:['aud']}]).map(p => ({name:String(p.name), roles:(p.roles || []).filter(r => ROLE[r])}));
+const peopleOf = role => PEOPLE.filter(p => p.roles.indexOf(role) >= 0).map(p => p.name);
 
 function initState(){
   const m3 = (o, f) => { const r = {}; Object.keys(o || {}).forEach(k => { r[k] = f(o[k]); }); return r; };
@@ -532,14 +541,17 @@ function initState(){
   const ids = orders.map(o => parseInt(o.id, 10)).filter(n => !isNaN(n)), first = Object.keys(SYS)[0] || '', ff = first ? (SYS[first].fabs[0] || '') : '';
   const open = orders.filter(o => !o.closed && o.sign !== '已駁回')[0];
   return {v:VERSION, day:0, seq:ids.length ? Math.max.apply(null, ids) : 9000, live:L, rec:R, orders:orders, role:'eng', page:'list', flt:'mine', sel:open ? open.id : (orders[0] ? orders[0].id : ''), next:'Success', nextR:'Success', cseq:CS, rseq:CS, marks:false, tools:false, xtags:{}, blobs:{}, bseq:0, mrs:[], mseq:40, ed:null, mrule:'warn', modal:null, toast:null,
-    form:{type:'Major', cid:'', fab:'', cp:'', purpose:'', tag:'', files:[]}, vcid:first, tcid:first, tfab:ff, tobj:first && ff ? (Object.keys(L[first][ff] || {})[0] || '') : ''};
+    who:{eng:peopleOf('eng')[0] || '', mgr:peopleOf('mgr')[0] || '', aud:peopleOf('aud')[0] || ''}, form:{type:'Major', cid:'', fab:'', cp:'', purpose:'', tag:'', files:[]}, vcid:first, tcid:first, tfab:ff, tobj:first && ff ? (Object.keys(L[first][ff] || {})[0] || '') : ''};
 }
 let S = null;
 const order = id => S.orders.filter(o => o.id === id)[0] || null;
 const liveOf = (cid, fab, obj) => (S.live[cid] && S.live[cid][fab] && S.live[cid][fab][obj]) || null;
 const setLive = (cid, fab, obj, k) => { S.live[cid][fab] = S.live[cid][fab] || {}; S.live[cid][fab][obj] = k; };
 const recOf = (cid, fab, obj) => (S.rec[cid] && S.rec[cid][fab] && S.rec[cid][fab][obj]) || null;
-function log(o, who, text){ o.log.push([S.day, who, text]); }
+/* 目前操作的人 */
+const me = () => (S.who && S.who[S.role]) || peopleOf(S.role)[0] || ROLE[S.role];
+const userName = () => me();
+function log(o, who, text){ o.log.push([S.day, who, text, who === 'sys' ? '' : me()]); }
 const hx = k => '[[' + hashOf(k) + ']]';
 
 /* 哪一張未結案的單正在使用這個物件（已部署、還沒還原或結案） */
@@ -554,11 +566,11 @@ function roundBase(o, x){
   let best = null;
   S.orders.forEach(o2 => { if (o2 === o || o2.purpose === 'rollback' || o2.sign === '已駁回' || o2.cid !== o.cid || o2.fab !== o.fab || o2.cp !== o.cp) return;
     o2.objs.forEach(y => { if (y.obj === x.obj && y.cap && (!best || y.cseq < best.y.cseq)) best = {y:y, o:o2}; }); });
-  return best ? {key:best.y.baseline, from:best.y.from || best.o.id} : null;
+  return best ? {key:best.y.baseline, from:best.y.from || best.o.id, bout:best.y.bout || ''} : null;
 }
 const roundCount = (cid, fab, cp) => S.orders.filter(o => o.cid === cid && o.fab === fab && o.cp === cp && o.sign !== '已駁回').length;
 const baseTxt = (o, x) => x.baseline === null ? '原本沒有這個物件' : hx(x.baseline);
-const STL = {Wait:'Wait', Success:'Success', Fail:'Fail', Restored:'Restored', Unknown:'待確認', RestoreFail:'還原失敗', Kept:'保留現況', Cancelled:'取消'};
+const STL = {Wait:'Wait', Success:'Success', Fail:'Fail', Restored:'Restored', Unknown:'待確認', RestoreFail:'還原失敗', Kept:'保留現況', Cancelled:'取消', Manual:'已變更待人工確認'};
 const runnable = (o, x) => ['Wait', 'Fail'].indexOf(x.st) >= 0 || (x.st === 'Restored' && o.purpose !== 'restore');
 /* 平台預期線上應該是什麼：有單在用就是那張單部署的內容，否則是版本紀錄 */
 function expected(cid, fab, obj){
@@ -615,14 +627,15 @@ function createOrder(){
   if (bad) return no(objName(bad) + '：' + fileCheck(f, bad)[1]);
   if (f.purpose === 'restore' && f.files.some(p => kindOfContent(tagsOf(f.cid)[f.tag][p]) === 'TABLE')) return no('PI Run 不能包含資料表（資料表不提供還原）');
   const id = String(++S.seq), files = tagsOf(f.cid)[f.tag];
-  const o = {id:id, day:S.day, type:'', purpose:f.purpose, cid:f.cid, fab:f.fab, tag:f.tag, cp:f.cp, sign:'待簽核', closed:false, log:[],
+  const o = {id:id, day:S.day, type:'', purpose:f.purpose, cid:f.cid, fab:f.fab, tag:f.tag, cp:f.cp, sign:'待簽核', closed:false, log:[], by:me(),
     objs:f.files.map(p => ({path:p, obj:objName(p), kind:KNAME[kindOfContent(files[p])], newKey:files[p], prepared:liveOf(f.cid, f.fab, objName(p)), st:'Wait', baseline:null, runs:0, hold:false, blk:null, note:'', cap:false, exp:null, before:null, from:'', ap:null, arc:null, cseq:0, rseq:0}))};
   const src0 = (S.mrs || []).filter(m => m.st === 'merged' && m.cid === f.cid && m.tag === f.tag)[0];
-  o.src = src0 ? {id:src0.id, by:src0.by, rev:src0.rev, urg:src0.urg, msg:src0.msg, revert:Object.values(src0.revert || {})} : null;
+  o.src = src0 ? {id:src0.id, by:src0.by, rev:src0.rev, revBy:src0.revBy || '', urg:src0.urg, msg:src0.msg, revert:Object.values(src0.revert || {})} : null;
   o.dkeep = f.tag[0] === 'D' && f.purpose === 'keep';
+  o.drift = o.objs.filter(x => drifted(o.cid, o.fab, x.obj)).map(x => x.obj);
   o.type = kindsOf(o.objs);
   log(o, 'eng', '開單：' + typeOf(o.objs) + '，' + PN(o.purpose) + '，' + o.cid + ' · ' + o.fab + ' · Tag ' + o.tag + ' · ' + o.cp);
-  log(o, 'sys', '讀取 ' + o.fab + ' 線上內容並比對：' + o.objs.length + ' 個物件有差異' + (o.objs.some(x => drifted(o.cid, o.fab, x.obj)) ? '；有物件的線上內容不是最後部署的版本' : ''));
+  log(o, 'sys', '讀取 ' + o.fab + ' 線上內容並比對：' + o.objs.length + ' 個物件有差異' + (o.drift.length ? '；' + o.drift.join('、') + ' 的線上內容不是最後部署的版本（流程外修改），主管簽核時會看到，簽核後它會成為這一輪的還原基準' : ''));
   log(o, 'sys', o.src ? 'Tag ' + o.tag + ' 來自 Auto DDL MR !' + o.src.id + '：' + o.src.msg + '（' + o.src.by + ' 修改，' + o.src.rev + ' 審核）' : 'Tag ' + o.tag + ' 是在 GitLab 建立的');
   if (o.dkeep) log(o, 'sys', '正式上線使用 develop Tag ' + o.tag + '（緩衝期允許，主管簽核時會看到）');
   o.objs.forEach(x => { x.exp = x.prepared; });
@@ -644,7 +657,8 @@ function runChecks(o, x){
     ck.push([cp.objs.indexOf(x.obj) >= 0 ? 1 : 0, cp.objs.indexOf(x.obj) >= 0 ? x.obj + ' 在 ' + o.cp + ' 的核准範圍內' : x.obj + ' 不在 ' + o.cp + ' 的核准範圍內']);
     ck.push([cp.day === S.day ? 1 : 0, cp.day === S.day ? o.cp + ' 的執行日是今天' : o.cp + ' 的執行日是 ' + dl(cp.day) + '，今天是 ' + dl(S.day)]);
   }
-  ck.push([L === x.exp ? 1 : 0, L === x.exp ? o.fab + ' 線上內容和平台預期的相同 ' + hx(L) : o.fab + ' 線上內容 ' + hx(L) + ' 和平台預期的 ' + hx(x.exp) + ' 不同', 'live']);
+  const apOk = L !== x.exp && x.ap && x.ap.code === hashOf(L);
+  ck.push([L === x.exp || apOk ? 1 : 0, L === x.exp ? o.fab + ' 線上內容和平台預期的相同 ' + hx(L) : (apOk ? o.fab + ' 線上內容 ' + hx(L) + ' 和平台預期不同，但主管已核准覆蓋，而且和核准時相同' : o.fab + ' 線上內容 ' + hx(L) + ' 和平台預期的 ' + hx(x.exp) + ' 不同'), 'live']);
   const seg = x.path.split('/'), okDir = seg[1] === 'ALL' || seg[1] === o.fab;
   ck.push([okDir ? 1 : 0, okDir ? '檔案來自 /' + seg[0] + '/' + seg[1] + '/，是 ' + o.fab + ' 可以部署的資料夾' : '檔案來自 /' + seg[0] + '/' + seg[1] + '/，不是 ' + o.fab + ' 可以部署的資料夾']);
   const bad = contentChecks(x.path, src(x.newKey).join('\n')).filter(c => c[0] === 0);
@@ -657,11 +671,15 @@ function runObj(o, i){
   const x = o.objs[i];
   if (o.closed || o.sign === '已駁回' || !x || !runnable(o, x) || x.hold) return no('這個物件現在不能執行');
   const ck = runChecks(o, x);
+  if (x.ap && x.ap.code !== hashOf(liveOf(o.cid, o.fab, x.obj))){ const was = x.ap; x.ap = null; x.hold = true; x.blk = null; log(o, 'sys', x.obj + ' 主管核准時線上是 [[' + was.code + ']]，現在是 ' + hx(liveOf(o.cid, o.fab, x.obj)) + '，核准失效，重新送主管決定'); return no('主管核准後線上又被改過，核准失效，已重新送主管決定'); }
   if (!ck.every(c => c[0] === 1)){ x.blk = ck; log(o, 'sys', x.obj + ' 執行前檢查擋下：' + ck.filter(c => !c[0]).map(c => c[1]).join('；')); return no(x.obj + ' 被執行前檢查擋下，沒有任何變更'); }
   x.blk = null;
+  if (x.ap){ const L0 = liveOf(o.cid, o.fab, x.obj); x.arc = L0; log(o, 'sys', x.obj + ' 依主管核准覆蓋：線上 ' + hx(L0) + ' 和核准時相同，已完整存檔後執行。核准原因：' + x.ap.reason); x.ap = null; }
   if (!x.cap){
     const rb = roundBase(o, x);
     x.cap = true; x.cseq = ++S.cseq; x.baseline = rb ? rb.key : liveOf(o.cid, o.fab, x.obj); x.from = rb ? rb.from : o.id;
+    /* 擷取基準當下，線上是不是版本紀錄以外的內容（流程外版本）：記下當時紀錄的 Tag，之後退版要走例外 */
+    const rc0 = recOf(o.cid, o.fab, x.obj); x.bout = rb ? rb.bout : (rc0 && x.baseline !== null && rc0.key !== x.baseline ? (rc0.tag || '（無 Tag）') : '');
     log(o, 'sys', rb ? x.obj + ' 執行前檢查通過。' + o.cp + ' 這一輪之前已經變更過，還原基準沿用本輪第一次變更前的內容 ' + baseTxt(o, x) + '（單號 ' + x.from + '）'
       : x.obj + ' 執行前檢查通過，自動備份部署前內容 ' + baseTxt(o, x) + '，作為 ' + o.cp + ' 這一輪的還原基準');
   }
@@ -685,7 +703,7 @@ function runObj(o, i){
   /* 已更新但驗證失敗 */
   setLive(o.cid, o.fab, x.obj, x.newKey);
   log(o, 'eng', 'Run ' + x.obj + '：已更新 ' + hx(x.newKey) + '，但驗證失敗');
-  if (isTbl(x)){ x.st = 'Fail'; x.exp = x.newKey; x.note = '資料表已更新但驗證失敗；資料表不提供還原，請人工確認'; return no(x.obj + ' 已更新但驗證失敗；資料表不提供還原，請人工確認'); }
+  if (isTbl(x)){ x.st = 'Manual'; x.exp = x.newKey; x.note = '資料表已更新但驗證失敗：資料庫已經變更，不能重跑（避免同一個 DDL 執行兩次）；請人工確認，結案時照實寫入版本紀錄'; log(o, 'sys', x.obj + ' 是資料表，已更新但驗證失敗：資料庫已經變更，標為「已變更待人工確認」，不能重跑、不會標為取消'); return no(x.obj + ' 已更新但驗證失敗；資料表不提供還原，已標為「已變更待人工確認」'); }
   if (S.nextR === 'Fail'){ x.st = 'RestoreFail'; x.exp = x.newKey; x.undo = true; x.note = '驗證失敗，自動還原也失敗：線上仍是這次的內容'; log(o, 'sys', x.obj + ' 自動還原到這次執行前的內容失敗，線上仍是 ' + hx(x.newKey)); return no(x.obj + ' 驗證失敗，自動還原也失敗；請再按還原'); }
   setLive(o.cid, o.fab, x.obj, x.before); x.st = 'Fail'; x.exp = x.before; x.note = '驗證失敗，已自動還原到這次執行前的內容';
   log(o, 'sys', x.obj + ' 驗證失敗，立即自動還原到這次執行前的內容 ' + (x.before === null ? '（原本沒有，已移除）' : hx(x.before)));
@@ -698,9 +716,10 @@ function probeObj(o, i){
   const L = liveOf(o.cid, o.fab, x.obj);
   if (L === x.newKey){ x.st = 'Success'; x.exp = L; x.rseq = ++S.rseq; x.note = '查詢後確認已部署'; log(o, 'sys', '查詢 ' + o.fab + ' 資料庫現況：' + x.obj + ' 是這次的內容 ' + hx(L) + '，判定 Success'); return ok(x.obj + ' 查詢後確認已部署成功'); }
   if (L === x.before){ x.st = 'Fail'; x.exp = L; x.note = '查詢後確認資料庫沒有變更'; log(o, 'sys', '查詢 ' + o.fab + ' 資料庫現況：' + x.obj + ' 仍是執行前的內容 ' + hx(L) + '，判定 Fail（沒有變更）'); return no(x.obj + ' 查詢後確認沒有變更，可以再執行'); }
-  x.st = 'Fail'; x.exp = L; x.note = '查詢後發現線上內容和這次、執行前都不同，請查明';
-  log(o, 'sys', '查詢 ' + o.fab + ' 資料庫現況：' + x.obj + ' 是 ' + hx(L) + '，和這次 ' + hx(x.newKey) + '、執行前 ' + hx(x.before) + ' 都不同');
-  return no(x.obj + ' 線上內容和預期都不同，請查明');
+  /* 線上是第三份內容：不能把它當成平台預期，否則重跑會直接覆蓋別人的修改。平台預期維持「這次執行前」，送主管決定。 */
+  x.st = 'Fail'; x.exp = x.before; x.hold = true; x.note = '查詢後發現線上內容和這次、執行前都不同，送主管決定';
+  log(o, 'sys', '查詢 ' + o.fab + ' 資料庫現況：' + x.obj + ' 是 ' + hx(L) + '，和這次 ' + hx(x.newKey) + '、執行前 ' + hx(x.before) + ' 都不同。平台沒有接受這份內容，送主管決定');
+  return no(x.obj + ' 線上內容和預期都不同，已送主管決定');
 }
 function restoreObj(o, i){
   if (S.role !== 'eng') return no('還原由工程師操作');
@@ -739,12 +758,12 @@ function decideHold(o, i, how, reason){
   if (how === 'approve'){
     if (!why) return no('核准覆蓋還原需要填寫原因');
     x.hold = false; x.ap = {code:hashOf(L), reason:why};
-    log(o, 'mgr', '核准覆蓋還原 ' + x.obj + '：核准時線上是 ' + hx(L) + '。原因：' + why);
-    return ok('已核准。工程師還原時，線上必須仍是 ' + hashOf(L) + '，否則會重新送你決定');
+    log(o, 'mgr', (x.st === 'Fail' ? '核准覆蓋並重新執行 ' : '核准覆蓋還原 ') + x.obj + '：核准時線上是 ' + hx(L) + '。原因：' + why);
+    return ok('已核准。工程師' + (x.st === 'Fail' ? '重新執行' : '還原') + '時，線上必須仍是 ' + hashOf(L) + '，否則會重新送你決定');
   }
   x.hold = false; x.st = 'Kept'; x.exp = L;
-  x.note = how === 'redo' ? '主管決定重新整合：把線上修改併進新版重新上傳，同一輪再開一張單' : '主管決定保留現況，中止還原';
-  log(o, 'mgr', (how === 'redo' ? '重新整合 ' : '保留現況並中止還原 ') + x.obj + '：線上維持 ' + hx(L) + (why ? '。說明：' + why : ''));
+  x.note = how === 'redo' ? '主管決定重新整合：把線上修改併進新版重新上傳，同一輪再開一張單' : '主管決定保留現況' + (x.runs && x.st !== 'Success' ? '' : '，中止還原');
+  log(o, 'mgr', (how === 'redo' ? '重新整合 ' : '保留現況 ') + x.obj + '：線上維持 ' + hx(L) + (why ? '。說明：' + why : ''));
   return ok(x.note);
 }
 function recompare(o, i){
@@ -759,8 +778,10 @@ function recompare(o, i){
 function signOrder(o, pass){
   if (S.role !== 'mgr') return no('簽核和駁回由主管操作');
   if (o.sign !== '待簽核') return no('這張單不是待簽核');
-  o.sign = pass ? '已簽核' : '已駁回';
-  log(o, 'mgr', pass ? '簽核' : '駁回');
+  if (pass && o.by && o.by === me()) return no('不能簽核自己開的單，請由另一位主管簽核');
+  if (pass && o.src && o.src.urg && o.src.revBy && o.src.revBy === me()) return no('這個 Tag 的緊急修正由你審核內容，部署要由另一位主管簽核');
+  o.sign = pass ? '已簽核' : '已駁回'; o.signBy = me();
+  log(o, 'mgr', (pass ? '簽核' : '駁回') + (o.drift && o.drift.length && pass ? '（已看到 ' + o.drift.join('、') + ' 線上有流程外修改：簽核等於接受它成為這一輪的還原基準）' : ''));
   return ok('單號 ' + o.id + (pass ? ' 已簽核' : ' 已駁回，需要重新開立 Auto DDL 單'));
 }
 /* 任何結案方式都要先處理完的事 */
@@ -772,7 +793,7 @@ function closeCheck(o){
   if (o.objs.some(x => x.hold)) return o.objs.filter(x => x.hold).map(x => x.obj).join('、') + ' 在等主管決定';
   if (f('Unknown')) return f('Unknown') + ' 結果未確認，請先查詢資料庫現況';
   if (f('RestoreFail')) return f('RestoreFail') + ' 還原失敗，請再還原一次';
-  if (o.objs.some(x => x.ap)) return o.objs.filter(x => x.ap).map(x => x.obj).join('、') + ' 主管已核准覆蓋還原，還沒執行';
+  if (o.objs.some(x => x.ap)) return o.objs.filter(x => x.ap).map(x => x.obj).join('、') + ' 主管已核准覆蓋，還沒執行';
   return '';
 }
 /* 「完成」結案的條件：正式上線全部 Success 且線上仍是這次的內容；PI Run 全部還原且線上等於基準 */
@@ -808,11 +829,18 @@ function closeOrder(o, res){
   if (res.out === 'partial') cancel.forEach(x => { x.st = 'Cancelled'; x.note = '結案時取消：' + res.reason.trim(); });
   o.closed = true; o.result = {out:res.out, ver:res.ver, note:res.note.trim(), reason:(res.reason || '').trim()};
   const kept = [];
+  o.closeBy = me();
+  o.objs.filter(x => x.st === 'Manual').forEach(x => {
+    S.rec[o.cid][o.fab] = S.rec[o.cid][o.fab] || {};
+    const L = liveOf(o.cid, o.fab, x.obj);
+    S.rec[o.cid][o.fab][x.obj] = {key:L, tag:L === x.newKey ? o.tag : '', order:o.id, manual:true, prev:null};
+    log(o, 'sys', x.obj + ' 是資料表、已變更但驗證失敗：照資料庫實際內容 ' + hx(L) + ' 寫入版本紀錄並標示「人工確認」，之後的比對以它為準');
+  });
   if (isKeep(o)) o.objs.forEach(x => {
     if (x.st !== 'Success' || liveOf(o.cid, o.fab, x.obj) !== x.newKey) return;
     S.rec[o.cid][o.fab] = S.rec[o.cid][o.fab] || {};
     const old = S.rec[o.cid][o.fab][x.obj], bk = x.cap ? x.baseline : x.prepared, same = old && old.key === bk;
-    S.rec[o.cid][o.fab][x.obj] = {key:x.newKey, tag:o.tag, order:o.id, prev:bk ? {key:bk, tag:same ? old.tag : '', order:x.from || o.id, outside:!same, recTag:old ? old.tag : ''} : null};
+    S.rec[o.cid][o.fab][x.obj] = {key:x.newKey, tag:o.tag, order:o.id, prev:bk ? {key:bk, tag:same ? old.tag : (x.cap && !x.bout ? (matchTag(o.cid, o.fab, x.obj, bk) || '') : ''), order:x.from || o.id, outside:x.cap ? !!x.bout : !same, recTag:x.cap ? (x.bout || (old ? old.tag : '')) : (old ? old.tag : '')} : null};
     kept.push(x.obj);
   });
   const VL = isKeep(o) ? {pass:'驗證通過', fail:'驗證未通過'} : {pass:'測試通過', fail:'測試失敗'};
@@ -871,25 +899,34 @@ function rbItems(o){
     else if (!r.prev) why = '沒有部署前備份';
     else if (holder(o.cid, o.fab, x.obj, null)) why = '有其他單正在使用';
     else if (drifted(o.cid, o.fab, x.obj)) why = '線上有流程外修改，請到版本現況走例外退版';
+    else if (outsidePrev(r)) why = '部署前備份是流程外版本（沒有經過 MR），請到版本現況走例外退版';
     return {x:x, r:r, why:why}; });
 }
+/* 單子沒結案、Change Platform 單的執行日已經過了：物件一直被占用，要提醒 */
+/* 部署前備份是「流程外版本」：當時有版本紀錄、但線上跑的不是它（沒有紀錄的物件，例如第一次納管，不算） */
+const outsidePrev = r => !!(r && r.prev && r.prev.outside && r.prev.recTag);
+const overdue = o => { const c = cpOf(o); return !o.closed && o.sign !== '已駁回' && c && c.day < S.day ? S.day - c.day : 0; };
 function nextOf(o){
+  const n0 = nextOf0(o), od = overdue(o);
+  return od ? Object.assign({}, n0, {text:'執行日已經過了 ' + od + ' 天，這張單還沒結案，物件仍被占用。' + n0.text}) : n0;
+}
+function nextOf0(o){
   const me = S.role, pend = o.objs.filter(x => x.st !== 'Success'), done = o.objs.filter(x => x.st === 'Success');
   if (o.closed){ const ok2 = rbItems(o).filter(z => !z.why);
     const R = o.result, VL = isKeep(o) ? {pass:'驗證通過', fail:'驗證未通過'} : {pass:'測試通過', fail:'測試失敗'}, again = cpList(o.cid, o.fab).some(c => c.id === o.cp);
     const acts = me === 'eng' ? (ok2.length ? [['rborder', '', '退回這張單部署前的版本（' + ok2.length + ' 個）', '']] : []).concat(again && o.purpose !== 'rollback' ? [['again', '', '同一輪再開一張（' + o.cp + '）', '']] : []) : [];
     return {who:acts.length ? 'eng' : '', text:'這張單已結案' + (R ? '：' + (R.out === 'done' ? (isKeep(o) ? '完成並保留新版' : '測試完成並還原') : '中止或部分完成') + '，' + VL[R.ver] + '（' + R.note + '）' + (R.reason ? '，未完成原因：' + R.reason : '') : '') + '。' + (ok2.length ? '如果上線後有問題，可以把這張單部署的 ' + ok2.length + ' 個物件退回本輪還原基準。' : ''), acts:acts}; }
   if (o.sign === '已駁回') return {who:'eng', text:'這張單已駁回。要修改內容，請重新開立 Auto DDL 單。', acts:me === 'eng' ? [['page', 'open', '重新開單', 'go']] : []};
-  if (o.sign === '待簽核') return {who:'mgr', text:me === 'mgr' ? (o.purpose === 'rollback' ? (o.exc ? '這是例外退版：' + o.fab + ' 線上有流程外修改，工程師選擇退回 Tag ' + o.tag + '。原因：' + o.exc.reason + '。流程外內容已存檔。' : '這是退版單：退回單號 ' + o.objs[0].obj + ' 上次部署前自動備份的版本，不審內容，確認要退版後簽核。') : '請看下方每個物件的差異與檢查，再簽核或駁回。') + (o.dkeep ? '注意：這張正式上線用的是 develop Tag ' + o.tag + '。' : '') + (o.src && o.src.urg ? '這個 Tag 來自緊急修正。' : '') : '等待主管簽核。簽核後才能執行。',
-    acts:me === 'mgr' ? [['sign', 'ok', '簽核', 'go'], ['sign', 'no', '駁回', '']] : []};
+  if (o.sign === '待簽核') return {who:'mgr', text:me === 'mgr' ? (o.purpose === 'rollback' ? (o.exc ? '這是例外退版：' + o.fab + ' 線上有流程外修改，工程師選擇退回 Tag ' + o.tag + '。原因：' + o.exc.reason + '。流程外內容已存檔。' : '這是退版單：' + (o.from ? '退回單號 ' + o.from + ' 部署前自動備份的版本' : '退回 ' + o.objs.map(x => x.obj).join('、') + ' 上次部署前自動備份的版本') + '，不審內容，確認要退版後簽核。') : '請看下方每個物件的差異與檢查，再簽核或駁回。') + (o.dkeep ? '注意：這張正式上線用的是 develop Tag ' + o.tag + '。' : '') + (o.src && o.src.urg ? '這個 Tag 來自緊急修正' + (o.src.revBy ? '（內容由 ' + o.src.revBy + ' 審核，部署要由另一位主管簽核）' : '') + '。' : '') + (o.drift && o.drift.length ? '注意：' + o.drift.join('、') + ' 開單時線上有流程外修改，簽核後它會成為這一輪的還原基準。' : '') + (o.by && o.by === userName() ? '這張單是你開的，要由另一位主管簽核。' : '') : '等待主管簽核。簽核後才能執行。',
+    acts:me === 'mgr' ? (o.by && o.by === userName() ? [] : [['sign', 'ok', '簽核', 'go']]).concat([['sign', 'no', '駁回', '']]) : []};
   const held = o.objs.filter(x => x.hold), ix = x => o.objs.indexOf(x), lab = x => '#' + (ix(x) + 1) + ' ' + x.obj;
-  if (held.length) return {who:'mgr', text:me === 'mgr' ? held.map(x => x.obj).join('、') + ' 在還原前發現線上內容被改過。請打開比對三份內容，決定保留現況、重新整合，或核准覆蓋還原。' : '有物件的還原在等主管決定。',
+  if (held.length) return {who:'mgr', text:me === 'mgr' ? held.map(x => x.obj).join('、') + ' 發現線上內容被流程外改過。請打開比對三份內容，決定保留現況、重新整合，或核准覆蓋。' : '有物件的線上內容被改過，在等主管決定。',
     acts:me === 'mgr' ? held.map(x => ['holdDlg', String(ix(x)), '決定 ' + x.obj, 'warn']) : []};
   if (me !== 'eng') return {who:'eng', text:'接下來由工程師處理，你不需要動作。', acts:[]};
   const unk = o.objs.filter(x => x.st === 'Unknown')[0];
   if (unk) return {who:'eng', text:lab(unk) + ' 的 DBA API 逾時，結果未確認。先查詢 ' + o.fab + ' 資料庫現況，平台會依實際內容判定成功或失敗。', acts:[['probe', String(ix(unk)), '查詢資料庫現況', 'go']]};
   const ap = o.objs.filter(x => x.ap)[0];
-  if (ap) return {who:'eng', text:'主管已核准覆蓋還原 ' + lab(ap) + '。執行時平台會再核對線上仍是核准時的 ' + ap.ap.code + '，被覆蓋的內容會存檔。', acts:[['restore', String(ix(ap)), '依主管核准還原 ' + ap.obj, 'go']]};
+  if (ap){ const rr = ap.st === 'Fail'; return {who:'eng', text:'主管已核准覆蓋' + (rr ? '並重新執行 ' : '還原 ') + lab(ap) + '。執行時平台會再核對線上仍是核准時的 ' + ap.ap.code + '，被覆蓋的內容會存檔。', acts:[[rr ? 'run' : 'restore', String(ix(ap)), (rr ? '依主管核准重新執行 ' : '依主管核准還原 ') + ap.obj, 'go']]}; }
   const rf = o.objs.filter(x => x.st === 'RestoreFail')[0];
   if (rf) return {who:'eng', text:lab(rf) + ' 還原失敗，線上仍是這次的內容。可以再還原一次。', acts:[['restore', String(ix(rf)), '再還原一次 ' + rf.obj, 'go']]};
   const ran = o.objs.some(x => x.runs), part = ran ? [['closeDlg', 'partial', '中止或部分完成', '']] : [];
@@ -904,7 +941,7 @@ function nextOf(o){
   const nx = wait[0], acts = [['run', String(ix(nx)), (nx.st === 'Fail' ? '重新執行 ' : '執行 ') + lab(nx), 'go']];
   if (wait.length > 1) acts.push(['confirmRun', '', '依序執行剩下 ' + wait.length + ' 個', '']);
   if (o.purpose === 'restore' && done.length) acts.push(['restoreAll', '', '全部還原（' + done.length + ' 個）', '']);
-  return {who:'eng', text:'照開單時排的順序，下一個是 ' + lab(nx) + '。也可以在下方表格直接執行任一個物件，順序由你決定。', acts:acts.concat(part)};
+  return {who:'eng', text:'照開單時排的順序，下一個是 ' + lab(nx) + '。請照順序執行；跳過順序會記進紀錄，主管和稽核都看得到。', acts:acts.concat(part)};
 }
 function myTodo(){
   const out = [];
@@ -956,7 +993,7 @@ function listHtml(){
   rows.forEach(o => {
     const s = succ(o), n = o.objs.length, st = stageOf(o);
     h += '<tr class="row' + (o.id === S.sel ? ' sel' : '') + '" data-do="select" data-arg="' + o.id + '"><td class="mono nowrap">' + dl(o.day, true) + '</td><td class="mono"><button class="link mono" type="button" data-do="select" data-arg="' + o.id + '">' + o.id + '</button></td><td>' + kindsOf(o.objs) + '</td><td class="nowrap">' + PN(o.purpose) +
-      '</td><td class="mono">' + o.cid + '</td><td class="mono">' + o.tag + '</td><td class="mono">' + o.fab + '</td><td class="cnt' + (s === n ? ' done' : '') + '">' + s + '/' + n + (!o.closed && o.objs.some(x => x.st === 'Unknown') ? ' <span class="pill wait">待確認</span>' : '') + (!o.closed && o.objs.some(x => x.st === 'RestoreFail') ? ' <span class="pill no">還原失敗</span>' : '') + (!o.closed && o.objs.some(x => x.hold) ? ' <span class="pill wait">待主管決定</span>' : '') + (st === -2 ? ' <span class="pill no">已駁回</span>' : (st === 5 ? ' <span class="pill na">已結案</span>' : '')) + '</td></tr>';
+      '</td><td class="mono">' + o.cid + '</td><td class="mono">' + o.tag + '</td><td class="mono">' + o.fab + '</td><td class="cnt' + (s === n ? ' done' : '') + '">' + s + '/' + n + (!o.closed && o.objs.some(x => x.st === 'Unknown') ? ' <span class="pill wait">待確認</span>' : '') + (!o.closed && o.objs.some(x => x.st === 'RestoreFail') ? ' <span class="pill no">還原失敗</span>' : '') + (!o.closed && o.objs.some(x => x.hold) ? ' <span class="pill wait">待主管決定</span>' : '') + (overdue(o) ? ' <span class="pill no">執行日已過 ' + overdue(o) + ' 天</span>' : '') + (st === -2 ? ' <span class="pill no">已駁回</span>' : (st === 5 ? ' <span class="pill na">已結案</span>' : '')) + '</td></tr>';
   });
   h += '</tbody></table></div></section>';
   const o = order(S.sel);
@@ -973,7 +1010,7 @@ function detailHtml(o){
   h += '<div class="next' + (mine ? ' mine' : '') + '"><div class="ntext"><span class="nlab">下一步' + (nx.who ? ' · ' + (mine ? '由你處理' : '等待 ' + ROLE[nx.who]) : '') + '</span><p>' + esc(nx.text) + '</p></div><div class="nacts">' +
     nx.acts.map(a => '<button class="btn ' + a[3] + '" type="button" data-do="' + a[0] + '" data-arg="' + esc(a[1]) + '">' + esc(a[2]) + '</button>').join('') +
     '</div></div>';
-  h += '<div class="plansum"><b>計畫</b><span>' + esc(planSummary(o)) + '，建議依下表順序執行</span>' + sop('先看計畫再執行') + '<span class="sp"></span><button class="btn sm" type="button" data-do="log">紀錄</button></div>';
+  h += '<div class="plansum"><b>計畫</b><span>' + esc(planSummary(o)) + '，建議依下表順序執行</span>' + sop('先看計畫再執行') + '<span class="sp"></span><button class="btn sm" type="button" data-do="evidence">證據摘要</button><button class="btn sm" type="button" data-do="log">紀錄</button></div>';
   h += '<div class="tbl"><table class="objt"><thead><tr><th>順序</th><th>狀態</th><th>物件</th><th>動作</th><th>差異</th><th>部署前備份</th><th>操作</th></tr></thead><tbody>';
   o.objs.forEach((x, i) => {
     const p = planOf(x), active = !o.closed && o.sign === '已簽核';
@@ -990,9 +1027,9 @@ function detailHtml(o){
       '<button class="btn sm ghost" type="button" data-do="preview" data-arg="' + i + '">SQL</button></div>' + (!active && !o.closed && S.role === 'eng' && o.sign === '待簽核' && i === 0 ? '<span class="sub2">簽核後才能 Run</span>' : '') + '</td></tr>';
     if (x.blk) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box"><b>執行前檢查擋下，沒有任何變更 ' + sop('擋下時一定有出口') + '</b>' + ckList(x.blk) +
       '<div class="acts">' + (!x.cap && x.blk.some(c => c[2] === 'live' && !c[0]) && S.role === 'eng' ? '<button class="btn" type="button" data-do="recompare" data-arg="' + i + '">以目前線上內容重新比對</button>' : '') + '<button class="btn" type="button" data-do="dismiss" data-arg="' + i + '">知道了</button></div></div></td></tr>';
-    if (x.hold) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box w"><b>還原前核對擋下 ' + sop('例外也走流程') + '</b><span>' + o.fab + ' 線上內容 ' + chipH(liveOf(o.cid, o.fab, x.obj)) + ' 不是平台預期的 ' + chipH(x.exp) + '，平台沒有直接覆蓋，送主管決定。</span>' + (S.role === 'mgr' ? '<div class="acts"><button class="btn warn" type="button" data-do="holdDlg" data-arg="' + i + '">比對三份內容並決定</button></div>' : '') + '</div></td></tr>';
-    else if (x.ap && !o.closed) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box w"><b>主管已核准覆蓋還原</b><span>核准時線上是 <span class="mono">' + x.ap.code + '</span>。原因：' + esc(x.ap.reason) + '。還原時如果線上又變了，會重新送主管。</span></div></td></tr>';
-    if (x.arc) h += '<tr class="sub-row"><td></td><td colspan="6"><p class="sub">還原時覆蓋的線上內容 <span class="mono">' + hashOf(x.arc) + '</span> 已存檔在這張單的紀錄。</p></td></tr>';
+    if (x.hold) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box w"><b>' + (x.st === 'Fail' ? '查詢後發現線上被改過' : '還原前核對擋下') + ' ' + sop('例外也走流程') + '</b><span>' + o.fab + ' 線上內容 ' + chipH(liveOf(o.cid, o.fab, x.obj)) + ' 不是平台預期的 ' + chipH(x.exp) + '，平台沒有直接覆蓋，送主管決定。</span>' + (S.role === 'mgr' ? '<div class="acts"><button class="btn warn" type="button" data-do="holdDlg" data-arg="' + i + '">比對三份內容並決定</button></div>' : '') + '</div></td></tr>';
+    else if (x.ap && !o.closed) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box w"><b>主管已核准覆蓋' + (x.st === 'Fail' ? '並重新執行' : '還原') + '</b><span>核准時線上是 <span class="mono">' + x.ap.code + '</span>。原因：' + esc(x.ap.reason) + '。執行時如果線上又變了，會重新送主管。</span></div></td></tr>';
+    if (x.arc) h += '<tr class="sub-row"><td></td><td colspan="6"><p class="sub">覆蓋的線上內容 <span class="mono">' + hashOf(x.arc) + '</span> 已存檔在這張單的紀錄。</p></td></tr>';
   });
   h += '</tbody></table></div>';
   if (o.closed && o.result) h += '<div class="result"><b>結案結果</b><span>' + (o.result.out === 'done' ? (isKeep(o) ? '完成並保留新版' : '測試完成並還原') : '中止或部分完成') + ' · ' + ({pass:isKeep(o) ? '驗證通過' : '測試通過', fail:isKeep(o) ? '驗證未通過' : '測試失敗'})[o.result.ver] + '：' + esc(o.result.note) + (o.result.reason ? ' · 未完成原因：' + esc(o.result.reason) : '') + '</span></div>';
@@ -1251,7 +1288,7 @@ function verHtml(){
         '<dt>最新變更</dt><dd>' + (hx2 ? '單號 ' + hd.id + ' ' + ({Success:'部署成功，待結案', Fail:'執行失敗，待處理', Unknown:'結果未確認', RestoreFail:'還原失敗', Wait:'待執行'})[hx2.st] : '<span class="sub">沒有進行中的單</span>') + '</dd>' +
         '<dt>本輪還原基準</dt><dd>' + (hx2 && hx2.cap ? (hx2.baseline === null ? '原本沒有' : chipH(hx2.baseline)) + ' <span class="sub">單號 ' + hx2.from + ' 第一次變更前</span>' : '<span class="sub">沒有進行中的一輪</span>') + '</dd>' +
         '<dt>最近結案</dt><dd>' + (r && r.tag ? 'Tag ' + r.tag + ' · 單號 ' + r.order : '<span class="sub">沒有結案紀錄</span>') + '</dd></dl>' + p +
-        (canRb && S.role === 'eng' ? (dft ? '<button class="btn sm rb x" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">線上有流程外修改，需要先決定</button>' : '<button class="btn sm rb" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">退回部署前備份' + (r.prev.tag ? ' ' + r.prev.tag : '（流程外版本）') + '</button>') : (r && r.prev && kindOfContent(r.prev.key) === 'TABLE' ? '<span class="sub">資料表不提供退版（待決議）</span>' : '')) + '</div></td>';
+        (canRb && S.role === 'eng' ? (dft ? '<button class="btn sm rb x" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">線上有流程外修改，需要先決定</button>' : (outsidePrev(r) ? '<button class="btn sm rb x" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">部署前備份是流程外版本，需要先決定</button>' : '<button class="btn sm rb" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">退回部署前備份' + (r.prev.tag ? ' ' + r.prev.tag : '（流程外版本）') + '</button>')) : (r && r.prev && kindOfContent(r.prev.key) === 'TABLE' ? '<span class="sub">資料表不提供退版（待決議）</span>' : '')) + '</div></td>';
     });
     h += '</tr>';
   });
@@ -1268,6 +1305,40 @@ function diffLines(a, b){
   return out;
 }
 const closeReady = m => !!(m.out && m.ver && m.note.trim() && (m.out !== 'partial' || m.reason.trim()));
+/* 證據摘要：把一張單「有沒有照 SOP」整理成一頁，給不熟系統的人看。每一列 [等級, 項目, 說明]，等級 y／w／n。 */
+function evidence(o){
+  const rows = [], has = t => o.log.some(e => e[2].indexOf(t) >= 0), whoOf = t => (o.log.filter(e => e[2].indexOf(t) === 0)[0] || [])[3] || '';
+  const opener = o.by || whoOf('開單'), signer = o.signBy || whoOf('簽核');
+  rows.push(['y', '開單', (opener || '（舊資料，沒有記錄是誰）') + ' · ' + dl(o.day, true) + ' · ' + PN(o.purpose)]);
+  if (o.sign === '已簽核') rows.push([opener && signer && opener === signer ? 'n' : (signer ? 'y' : 'w'), '主管簽核', (signer || '（舊資料，沒有記錄是誰）') + (opener && signer && opener !== signer ? '，和開單的人不同' : '')]);
+  else rows.push([o.sign === '已駁回' ? 'w' : 'n', '主管簽核', o.sign]);
+  const c = cpOf(o);
+  rows.push([c && c.st === '已核准' && c.fab === o.fab ? 'y' : 'n', 'Change Platform 單', o.cp + (c ? '，' + c.st + '，執行日 ' + dl(c.day, true) : '，查不到')]);
+  if (o.src) rows.push([o.src.urg ? 'w' : 'y', '內容審查', 'MR !' + o.src.id + '：' + o.src.by + ' 修改，' + o.src.rev + ' 審核' + (o.src.urg ? '（緊急修正）' : '')]);
+  else if (o.purpose === 'rollback') rows.push([o.exc ? 'w' : 'y', '內容審查', o.exc ? '例外退版：' + o.exc.reason : '退版回到平台記下的部署前備份，不審內容']);
+  else rows.push(['w', '內容審查', 'Tag 在 GitLab 建立，審查紀錄在 GitLab']);
+  if (o.dkeep) rows.push(['w', 'Tag', '正式上線使用 develop Tag ' + o.tag]);
+  if (o.drift && o.drift.length) rows.push(['w', '流程外修改', '開單時 ' + o.drift.join('、') + ' 線上有流程外修改，主管簽核時已提示']);
+  const ran = o.objs.filter(x => x.runs);
+  if (ran.length) rows.push([ran.every(x => x.cap) ? 'y' : 'n', '執行前自動備份', ran.length + ' 個物件在第一次執行前由平台備份']);
+  const blocked = o.log.filter(e => e[2].indexOf('執行前檢查擋下') >= 0).length;
+  if (blocked) rows.push(['y', '執行前檢查擋下', blocked + ' 次，擋下時線上沒有變更']);
+  if (has('未照開單順序')) rows.push(['w', '執行順序', '有物件沒照開單順序執行']);
+  const ovr = o.log.filter(e => e[1] === 'mgr' && e[2].indexOf('核准覆蓋') === 0);
+  if (ovr.length) rows.push(['w', '主管核准覆蓋', ovr.map(e => (e[3] || '主管') + '：' + e[2].replace(/\[\[|\]\]/g, '')).join('；')]);
+  const man = o.objs.filter(x => x.st === 'Manual');
+  if (man.length) rows.push(['w', '人工確認', man.map(x => x.obj).join('、') + ' 已變更但驗證失敗，照實寫入版本紀錄']);
+  const bad = o.objs.filter(x => ['Unknown', 'RestoreFail'].indexOf(x.st) >= 0 || x.hold || x.ap);
+  if (bad.length) rows.push(['n', '待處理', bad.map(x => x.obj + '（' + (x.hold ? '等主管決定' : x.ap ? '主管已核准、還沒執行' : STL[x.st]) + '）').join('、')]);
+  if (o.closed && o.result){ const R = o.result;
+    rows.push([R.out === 'done' && R.ver === 'pass' ? 'y' : 'w', '結案', (o.closeBy || whoOf('結案') || '') + ' · ' + (R.out === 'done' ? (isKeep(o) ? '完成並保留新版' : '測試完成並還原') : '中止或部分完成：' + R.reason) + ' · ' + ({pass:isKeep(o) ? '驗證通過' : '測試通過', fail:isKeep(o) ? '驗證未通過' : '測試失敗'})[R.ver] + '：' + R.note]);
+  } else if (o.sign !== '已駁回') rows.push(['n', '結案', overdue(o) ? '還沒結案，執行日已過 ' + overdue(o) + ' 天' : '還沒結案']);
+  return rows;
+}
+function evidenceHtml(o){
+  const M = {y:'✓', w:'!', n:'✗'};
+  return '<table class="evt"><tbody>' + evidence(o).map(r => '<tr><td class="' + r[0] + '">' + M[r[0]] + '</td><td><b>' + esc(r[1]) + '</b></td><td>' + esc(r[2]) + '</td></tr>').join('') + '</tbody></table>';
+}
 function layerHtml(){
   let h = '';
   const m = S.modal;
@@ -1276,19 +1347,19 @@ function layerHtml(){
     if (m.kind === 'arc'){
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="流程外內容存檔"><header><b>單號 ' + o.id + ' · 退版前存檔的流程外內容 <span class="mono">' + hashOf(o.exc.archive) + '</span></b><button class="btn" type="button" data-do="mclose">關閉</button></header><pre>' + src(o.exc.archive).map(l => '<span>' + esc(l) + '</span>').join('') + '</pre></div></div>';
     } else if (m.kind === 'rbo'){
-      const items = rbItems(o), okN = items.filter(z => !z.why).length, cps = cpList(o.cid, o.fab);
+      const items = rbItems(o), okN = items.filter(z => !z.why).length, cps = cpList(o.cid, o.fab).filter(c => items.filter(z => !z.why).every(z => c.objs.indexOf(z.x.obj) >= 0));
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="退回這張單部署前的版本"><header><b>退回單號 ' + o.id + ' 部署前的版本 · ' + o.fab + ' ' + sop('平台帶入，不讓人選') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
         '<p class="sub">每個物件會退回這張單第一次 Run 前自動備份的內容，不用選 Tag，也不用審內容。退版照部署順序倒過來執行。</p><ol class="rbol">' +
         items.slice().reverse().map(z => '<li class="' + (z.why ? 'skip' : '') + '"><span class="mono">' + esc(z.x.obj) + '</span>' + (z.why ? '<span class="sub">不會退版：' + esc(z.why) + '</span>' : '<span>' + chipH(liveOf(o.cid, o.fab, z.x.obj)) + ' → ' + chipH(z.r.prev.key) + ' <span class="sub">' + esc(PL(z.r.prev)) + '</span></span>') + '</li>').join('') + '</ol>' +
         '<div class="field"><span class="lb">Change Platform 單</span><div class="opts">' + (cps.length ? cps.map(c => '<label><input type="radio" name="rbocp" data-bind="rbocp" value="' + c.id + '"' + (m.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>').join('') : '<p class="empty">' + o.fab + ' 沒有可用的 Change Platform 單。</p>') + '</div></div></div>' +
         '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="rbocreate"' + (m.cp && okN ? '' : ' disabled') + '>開立退版單（' + okN + ' 個物件）</button></footer></div></div>';
     } else if (m.kind === 'rb'){
-      const r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), cps = cpList(m.cid, m.fab), d = diffLines(src(L), src(r0.prev.key));
+      const r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), cps = cpList(m.cid, m.fab).filter(c => c.objs.indexOf(m.obj) >= 0), d = diffLines(src(L), src(r0.prev.key)), drNow = drifted(m.cid, m.fab, m.obj);
       if (m.exc){
-        const cand = [['live', '目前線上（流程外修改）', L, '沒有紀錄，不知道是誰、何時改的'], ['rec', 'Auto DDL 最後部署', r0.key, 'Tag ' + r0.tag + ' · 單號 ' + r0.order], ['prev', '部署前備份', r0.prev.key, PL(r0.prev) + ' · 單號 ' + r0.prev.order + ' 部署前備份']];
+        const cand = [['live', drNow ? '目前線上（流程外修改）' : '目前線上', L, drNow ? '沒有紀錄，不知道是誰、何時改的' : 'Tag ' + r0.tag + ' · 單號 ' + r0.order], ['rec', 'Auto DDL 最後部署', r0.key, 'Tag ' + r0.tag + ' · 單號 ' + r0.order], ['prev', '部署前備份', r0.prev.key, PL(r0.prev) + ' · 單號 ' + r0.prev.order + ' 部署前備份']];
         const can = m.cp && m.target && m.reason.trim();
-        h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="流程外修改，需要先決定"><header><b>流程外修改，需要先決定 · ' + m.fab + ' · ' + m.obj + ' ' + sop('例外也走流程') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
-          '<p class="errline">' + m.fab + ' 線上內容不是 Auto DDL 最後部署的版本，平台不會自動判斷「上一版」是哪一個。請明確選擇要退回到哪裡。</p>' +
+        h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="流程外版本，需要先決定"><header><b>流程外版本，需要先決定 · ' + m.fab + ' · ' + m.obj + ' ' + sop('例外也走流程') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
+          '<p class="errline">' + (drNow ? m.fab + ' 線上內容不是 Auto DDL 最後部署的版本，平台不會自動判斷「上一版」是哪一個。' : '部署前備份是流程外版本（沒有經過 MR 審查），不能一鍵退回。') + '請明確選擇要退回到哪裡，並寫原因讓主管看。</p>' +
           '<div class="cands">' + cand.map(c => { const d = diffLines(src(L), src(c[2])), n = d.filter(z => z[0] !== ' ').length, sel = m.target === c[0];
             return '<label class="cand' + (c[0] === 'live' ? ' dis' : '') + (sel ? ' on' : '') + '">' + (c[0] === 'live' ? '<span class="cbx">●</span>' : '<input type="radio" name="rbt" data-bind="rbt" value="' + c[0] + '"' + (sel ? ' checked' : '') + '>') +
               '<span class="cmain"><b>' + c[1] + '</b><span class="mono">' + hashOf(c[2]) + '</span><em>' + c[3] + '</em><em>' + (c[0] === 'live' ? '這是現在的內容，退版前會完整存檔' : '和線上差 ' + n + ' 行') + '</em></span></label>'; }).join('') + '</div>' +
@@ -1321,12 +1392,12 @@ function layerHtml(){
       const x = o.objs[m.i], L = liveOf(o.cid, o.fab, x.obj);
       const three = [x.undo ? ['這次執行前（還原目標）', x.before, x.before === null ? '原本沒有這個物件' : '驗證失敗，要回到這次執行前'] : ['本輪還原基準', x.baseline, x.baseline === null ? '原本沒有這個物件' : '單號 ' + x.from + ' 第一次變更前'], ['這張單部署的內容', x.newKey, 'Tag ' + o.tag], ['目前線上', L, '沒有經過這張單的修改']];
       const d = diffLines(src(x.exp), src(L));
-      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="還原前發現線上被改過"><header><b>還原前發現線上被改過 · ' + o.fab + ' · ' + x.obj + ' ' + sop('例外也走流程') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="線上被改過，需要主管決定"><header><b>' + (x.st === 'Fail' ? '查詢後' : '還原前') + '發現線上被改過 · ' + o.fab + ' · ' + x.obj + ' ' + sop('例外也走流程') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
         '<div class="cands">' + three.map(c => '<div class="cand' + (c[0] === '目前線上' ? ' on' : '') + '"><span class="cmain"><b>' + c[0] + '</b><span class="mono">' + hashOf(c[1]) + '</span><em>' + c[2] + '</em></span></div>').join('') + '</div>' +
         '<details open><summary>平台預期 ' + hashOf(x.exp) + ' → 目前線上 ' + hashOf(L) + '（' + d.filter(z => z[0] !== ' ').length + ' 行不同）</summary><pre>' + d.map(z => '<span class="dl ' + (z[0] === '+' ? 'a' : z[0] === '-' ? 'd' : '') + '">' + z[0] + ' ' + esc(z[1]) + '</span>').join('') + '</pre></details>' +
-        '<div class="field"><label for="h-reason">原因（核准覆蓋還原必填）</label><input type="text" id="h-reason" data-bind="hreason" value="' + esc(m.reason) + '" placeholder="例如：線上修改是未授權的臨時修補，已確認可以覆蓋"></div>' +
-        '<p class="sub">核准會綁定目前線上的內容指紋 <span class="mono">' + hashOf(L) + '</span>。工程師還原前如果線上又變了，核准失效，會重新送你決定。被覆蓋的內容會存檔。</p></div>' +
-        '<footer class="cfoot"><button class="btn" type="button" data-do="holdDo" data-arg="keep">保留現況並中止還原</button><button class="btn" type="button" data-do="holdDo" data-arg="redo">重新整合修正</button><button class="btn warn" type="button" data-do="holdDo" data-arg="approve"' + (m.reason.trim() ? '' : ' disabled') + '>核准覆蓋還原</button></footer></div></div>';
+        '<div class="field"><label for="h-reason">原因（核准覆蓋必填）</label><input type="text" id="h-reason" data-bind="hreason" value="' + esc(m.reason) + '" placeholder="例如：線上修改是未授權的臨時修補，已確認可以覆蓋"></div>' +
+        '<p class="sub">核准會綁定目前線上的內容指紋 <span class="mono">' + hashOf(L) + '</span>。工程師' + (x.st === 'Fail' ? '重新執行' : '還原') + '前如果線上又變了，核准失效，會重新送你決定。被覆蓋的內容會存檔。</p></div>' +
+        '<footer class="cfoot"><button class="btn" type="button" data-do="holdDo" data-arg="keep">' + (x.st === 'Fail' ? '保留現況' : '保留現況並中止還原') + '</button><button class="btn" type="button" data-do="holdDo" data-arg="redo">重新整合修正</button><button class="btn warn" type="button" data-do="holdDo" data-arg="approve"' + (m.reason.trim() ? '' : ' disabled') + '>' + (x.st === 'Fail' ? '核准覆蓋並重新執行' : '核准覆蓋還原') + '</button></footer></div></div>';
     } else if (m.kind === 'mrdiff'){
       const mr = S.mrs.filter(x => String(x.id) === m.mr)[0], base = tagsOf(mr.cid)[mr.base] || {};
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="MR 差異"><header><b>MR !' + mr.id + ' · ' + esc(mr.msg) + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><div class="cbody">' +
@@ -1337,9 +1408,12 @@ function layerHtml(){
         '<p>將在 <b class="mono">' + o.fab + '</b>（' + o.cid + '）照開單時排的順序執行 ' + list.length + ' 個物件。每個物件執行前都會做執行前檢查；有一個失敗或被擋下就停下，後面的不會執行。</p><ol class="clist">' +
         list.map(x => { const p = planOf(x); return '<li><span class="mono">' + esc(x.obj) + '</span><span>' + p.action + '</span><span class="mono">' + DLN(p.add, p.del) + '</span><span class="sub">' + (!isTbl(x) ? (x.cap ? '還原基準 ' + (x.baseline === null ? '原本沒有' : hashOf(x.baseline)) : '執行前自動備份') : '') + '</span></li>'; }).join('') + '</ol></div>' +
         '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="doRunAll">確認執行</button></footer></div></div>';
+    } else if (m.kind === 'evidence'){
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="證據摘要"><header><b>單號 ' + o.id + ' · 有沒有照 SOP ' + sop('每一步自動留下證據') + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><div class="cbody">' +
+        '<p class="sub">給主管、稽核看的一頁：每一項是平台自動核對的結果，不是人填的。✓ 照規則、! 有例外但有紀錄、✗ 還沒完成或不符合。細節在「紀錄」。</p>' + evidenceHtml(o) + '</div></div></div>';
     } else if (m.kind === 'log'){
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="紀錄"><header><b>單號 ' + o.id + ' 的紀錄 ' + sop('每一步自動留下證據') + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><div class="log" style="padding:8px 16px;overflow:auto"><ol>';
-      o.log.slice().reverse().forEach(e => { h += '<li><span class="t">' + dl(e[0], true) + '</span><span>' + (e[1] === 'sys' ? '<b>平台</b>' : '<b>' + ROLE[e[1]] + '</b>') + '　' + rich(e[2]) + '</span></li>'; });
+      o.log.slice().reverse().forEach(e => { h += '<li><span class="t">' + dl(e[0], true) + '</span><span>' + (e[1] === 'sys' ? '<b>平台</b>' : '<b>' + esc(e[3] || ROLE[e[1]] || e[1]) + '</b>' + (e[3] && e[3] !== ROLE[e[1]] ? '<span class="sub">（' + ROLE[e[1]] + '）</span>' : '')) + '　' + rich(e[2]) + '</span></li>'; });
       h += '</ol></div></div></div>';
     } else {
       const x = o.objs[m.i];
@@ -1366,6 +1440,7 @@ function layerHtml(){
     const sys = SYS[S.tcid], objs = Object.keys(S.live[S.tcid][S.tfab] || {});
     h += '<section class="tools" aria-label="原型工具"><b>原型工具</b><span class="sub">正式版不會有這個面板</span>' +
       '<span class="sub">以誰的身分使用</span><div class="row seg">' + Object.keys(ROLE).map(k => '<button type="button" data-do="role" data-arg="' + k + '" aria-pressed="' + (S.role === k) + '">' + ROLE[k] + '</button>').join('') + '</div>' +
+      (peopleOf(S.role).length > 1 ? '<span class="sub">操作的人（同一個人不能開單又簽核）</span><div class="row"><select data-bind="person" aria-label="操作的人">' + peopleOf(S.role).map(n => '<option' + (me() === n ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select></div>' : '') +
       '<span class="sub">模擬日期 ' + dl(S.day) + '</span><div class="row"><button class="btn" type="button" data-do="tick">前進一天</button></div>' +
       '<span class="sub">下一次 Run 的結果（原型無法呼叫 DBA API）</span><div class="row seg wrap">' + [['Success', '成功'], ['Fail', '失敗（未改到資料庫）'], ['Verify', '已更新但驗證失敗'], ['Timeout', '逾時（結果未確認）']].map(k => '<button type="button" data-do="next" data-arg="' + k[0] + '" aria-pressed="' + (S.next === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
       '<span class="sub">下一次還原的結果</span><div class="row seg">' + [['Success', '還原成功'], ['Fail', '還原失敗']].map(k => '<button type="button" data-do="nextR" data-arg="' + k[0] + '" aria-pressed="' + (S.nextR === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
@@ -1382,7 +1457,7 @@ function layerHtml(){
 let FROZEN = false;
 function render(){
   if (FROZEN) return;
-  $('who').textContent = ROLE[S.role];
+  $('who').textContent = me() + (me() === ROLE[S.role] ? '' : '（' + ROLE[S.role] + '）');
   document.body.classList.toggle('marks', !!S.marks);
   $('side').innerHTML = sideHtml();
   const dataErr = DATA_ERRORS.length ? '<section class="card" style="border:2px solid var(--no)"><h2>資料檔有 ' + DATA_ERRORS.length + ' 個問題</h2><ul>' + DATA_ERRORS.slice(0, 12).map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></section>' : '';
@@ -1418,6 +1493,7 @@ function act(name, arg){
   else if (name === 'again'){ S.form = {type:'', cid:o.cid, fab:o.fab, cp:o.cp, purpose:'', tag:'', files:[]}; S.page = 'open'; r = ok('已帶入 ' + o.cid + ' · ' + o.fab + ' · ' + o.cp + '，請選目的和 Tag'); }
   else if (name === 'nextR') S.nextR = arg;
   else if (name === 'log') S.modal = {kind:'log', id:o.id};
+  else if (name === 'evidence') S.modal = {kind:'evidence', id:o.id};
   else if (name === 'diff' || name === 'preview') S.modal = {kind:name, id:o.id, i:+arg};
   else if (name === 'mclose') S.modal = null;
   else if (name === 'openOrder'){ S.sel = arg; S.page = 'list'; toast(); render(); const d = $('detail'); if (d) try { d.scrollIntoView({block:'start'}); } catch (e) {} return; }
@@ -1432,7 +1508,7 @@ function act(name, arg){
     else if (!(e.msg || '').trim()) r = no('請寫 Commit 說明');
     else {
       chg.forEach(p => { c[p] = e.chg[p]; });
-      const m = {id:++S.mseq, cid:e.cid, branch:e.branch, base:edBase(), chg:c, msg:e.msg.trim(), st:'review', tag:'', urg:!!e.urg, by:ROLE.eng, rev:'', revert:Object.assign({}, e.revert || {})};
+      const m = {id:++S.mseq, cid:e.cid, branch:e.branch, base:edBase(), chg:c, msg:e.msg.trim(), st:'review', tag:'', urg:!!e.urg, by:me(), rev:'', revBy:'', revert:Object.assign({}, e.revert || {})};
       S.mrs.unshift(m); S.ed = {cid:e.cid, branch:'', chg:{}, cur:'', msg:'', up:''};
       r = ok('已用你的身分 commit，並建立 MR !' + m.id + ' 到 ' + m.branch + (m.urg ? '，等主管審核（緊急修正）' : '，等 GitLab 審查'));
     }
@@ -1443,7 +1519,8 @@ function act(name, arg){
     const base = tagsOf(m.cid)[latestTag(m.cid, m.branch) || m.base] || {}, files = Object.assign({}, base);
     Object.keys(m.chg).forEach(p => { files[p] = intern(m.chg[p]); });
     if (m.urg && S.role !== 'mgr'){ toast(no('緊急修正由主管審核')); render(); return; }
-    m.tag = nextTag(m.cid, m.branch); S.xtags[m.cid] = S.xtags[m.cid] || {}; S.xtags[m.cid][m.tag] = files; m.st = 'merged'; m.rev = m.urg ? ROLE.mgr + '（緊急修正）' : 'GitLab 審查者';
+    if (m.urg && m.by === me()){ toast(no('不能審核自己送的 MR')); render(); return; }
+    m.tag = nextTag(m.cid, m.branch); S.xtags[m.cid] = S.xtags[m.cid] || {}; S.xtags[m.cid][m.tag] = files; m.st = 'merged'; m.rev = m.urg ? me() + '（緊急修正）' : 'GitLab 審查者'; m.revBy = m.urg ? me() : '';
     r = ok('MR !' + m.id + ' 已合併，平台打了 Tag ' + m.tag);
   }
   else if (name === 'mrdiff') S.modal = {kind:'mrdiff', mr:arg};
@@ -1452,7 +1529,8 @@ function act(name, arg){
     const m = S.mrs.filter(x => String(x.id) === arg)[0];
     if (!m || m.st !== 'review'){ r = no('這筆 MR 不在審查中'); }
     else if (m.urg && S.role !== 'mgr'){ r = no('緊急修正由主管審核'); }
-    else { m.st = 'rejected'; m.rev = m.urg ? ROLE.mgr : 'GitLab 審查者'; r = ok('MR !' + m.id + ' 已要求修改，作者可以繼續修改'); }
+    else if (m.urg && m.by === me()){ r = no('不能審核自己送的 MR'); }
+    else { m.st = 'rejected'; m.rev = m.urg ? me() : 'GitLab 審查者'; r = ok('MR !' + m.id + ' 已要求修改，作者可以繼續修改'); }
   }
   else if (name === 'mrfix'){
     const m = S.mrs.filter(x => String(x.id) === arg)[0];
@@ -1467,8 +1545,8 @@ function act(name, arg){
     S.form = {type:'', cid:m.cid, fab:'', cp:'', purpose:'', tag:'', files:[], want:m.tag}; S.page = 'open';
     r = ok('已帶入 ' + m.cid + ' 和 Tag ' + m.tag + '，選好廠區和 Change Platform 單後會自動選這個 Tag');
   }
-  else if (name === 'rbopen'){ const a = arg.split('|'), cps = cpList(a[0], a[1]); S.modal = {kind:'rb', exc:drifted(a[0], a[1], a[2]), target:'', reason:'', cid:a[0], fab:a[1], obj:a[2], cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
-  else if (name === 'rborder'){ const cps = cpList(o.cid, o.fab); S.modal = {kind:'rbo', id:o.id, cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
+  else if (name === 'rbopen'){ const a = arg.split('|'), cps = cpList(a[0], a[1]).filter(c => c.objs.indexOf(a[2]) >= 0), r1 = recOf(a[0], a[1], a[2]); S.modal = {kind:'rb', exc:drifted(a[0], a[1], a[2]) || outsidePrev(r1), target:'', reason:'', cid:a[0], fab:a[1], obj:a[2], cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
+  else if (name === 'rborder'){ const okObjs = rbItems(o).filter(z => !z.why).map(z => z.x.obj), cps = cpList(o.cid, o.fab).filter(c => okObjs.every(b => c.objs.indexOf(b) >= 0)); S.modal = {kind:'rbo', id:o.id, cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
   else if (name === 'rbocreate'){
     const m = S.modal, src0 = order(m.id), items = rbItems(src0).filter(z => !z.why).reverse();
     if (S.role !== 'eng') r = no('退版單由工程師開立');
@@ -1492,7 +1570,7 @@ function act(name, arg){
     else if (!r0 || !r0.prev){ S.modal = null; r = no(m.obj + ' 沒有部署前備份，不能退版'); }
     else if (kindOfContent(r0.prev.key) === 'TABLE'){ S.modal = null; r = no('資料表不提供退版（待決議）'); }
     else if (hd0){ r = no('單號 ' + hd0.id + ' 正在使用 ' + m.obj + '，不能退版'); }
-    else if (dr0 !== !!m.exc){ m.exc = dr0; m.target = ''; r = no(m.fab + ' 線上的 ' + m.obj + ' 和剛才打開視窗時不同了，請重新確認'); }
+    else if ((dr0 || outsidePrev(r0)) !== !!m.exc){ m.exc = dr0 || outsidePrev(r0); m.target = ''; r = no(m.fab + ' 線上的 ' + m.obj + ' 和剛才打開視窗時不同了，請重新確認'); }
     else if (!m.cp){ r = no('請選擇 Change Platform 單'); }
     else if (m.exc && (!m.target || !m.reason.trim())){ r = no('請選擇要退回的版本並填寫原因'); }
     else {
@@ -1504,7 +1582,7 @@ function act(name, arg){
       o.objs[0].exp = L;
       log(o, 'eng', '開單（退版）：' + m.cid + ' · ' + m.fab + ' · ' + m.obj + ' · ' + m.cp);
       if (m.exc){
-        log(o, 'sys', m.fab + ' 線上有流程外修改 [[' + hashOf(L) + ']]，不是 Auto DDL 最後部署的 [[' + hashOf(r0.key) + ']]（Tag ' + r0.tag + '）。流程外的內容已完整存檔在這張單');
+        log(o, 'sys', dr0 ? m.fab + ' 線上有流程外修改 [[' + hashOf(L) + ']]，不是 Auto DDL 最後部署的 [[' + hashOf(r0.key) + ']]（Tag ' + r0.tag + '）。流程外的內容已完整存檔在這張單' : '部署前備份 [[' + hashOf(r0.prev.key) + ']] 是流程外版本（沒有經過 MR），不能一般退版；目前線上 [[' + hashOf(L) + ']] 已存檔在這張單');
         log(o, 'eng', '例外退版：選擇退回' + (m.target === 'rec' ? 'Auto DDL 最後部署的 Tag ' + tgt.tag : '單號 ' + tgt.order + ' 部署前備份（' + PL(tgt) + '）') + ' [[' + hashOf(tgt.key) + ']]。原因：' + m.reason.trim());
       } else log(o, 'sys', '退回單號 ' + r0.prev.order + ' 部署前的自動備份 [[' + hashOf(r0.prev.key) + ']]（' + PL(r0.prev) + '）；目前線上 [[' + hashOf(L) + ']]（Tag ' + r0.tag + '）。退版不審內容');
       S.orders.unshift(o); S.sel = id; S.modal = null; S.page = 'list'; S.flt = 'open';
@@ -1531,6 +1609,7 @@ function act(name, arg){
   }
   else if (name === 'tools') S.tools = !S.tools;
   else if (name === 'role'){ S.role = arg; toast(); }
+  else if (name === 'person'){ S.who = S.who || {}; S.who[S.role] = arg; toast(); }
   else if (name === 'next') S.next = arg;
   else if (name === 'marks') S.marks = !S.marks;
   else if (name === 'mrule') S.mrule = arg;
@@ -1595,6 +1674,7 @@ document.addEventListener('change', e => {
     rd.onload = () => { const p = dir + '/' + file.name; e.chg[p] = String(rd.result).replace(/\r\n/g, '\n').replace(/\n+$/, ''); e.cur = p; e.up = dir; e.seen = e.seen || {}; e.seen[p] = false; toast(ok('已載入 ' + file.name + ' 到 /' + dir + (edFiles()[p] ? '（取代原檔，成為新版）' : '（新檔案）'))); render(); };
     rd.readAsText(file); return;
   }
+  else if (b === 'person'){ S.who = S.who || {}; S.who[S.role] = t.value; }
   else if (b === 'tcid'){ S.tcid = t.value; S.tfab = SYS[S.tcid].fabs[0]; S.tobj = Object.keys(S.live[S.tcid][S.tfab] || {})[0] || ''; }
   else if (b === 'tfab'){ S.tfab = t.value; S.tobj = Object.keys(S.live[S.tcid][S.tfab] || {})[0] || ''; }
   else if (b === 'tobj') S.tobj = t.value;
