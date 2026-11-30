@@ -584,7 +584,10 @@ function filesFor(f){
 }
 /* 開單時對每個檔案做的檢查，回傳 [等級, 說明]：0 不能選、1 正常、2 提醒 */
 function fileCheck(f, path){
-  const k = tagsOf(f.cid)[f.tag][path], obj = objName(path), L = liveOf(f.cid, f.fab, obj);
+  const files = tagsOf(f.cid)[f.tag] || {}, seg = path.split('/');
+  if (!files[path]) return [0, 'Tag ' + f.tag + ' 裡沒有這個檔案'];
+  if (!ENTRY_KINDS[seg[0]] || (seg[1] !== 'ALL' && seg[1] !== f.fab)) return [0, '這個檔案在 /' + seg[0] + '/' + seg[1] + '/，不是 ' + f.fab + ' 可以部署的資料夾'];
+  const k = files[path], obj = objName(path), L = liveOf(f.cid, f.fab, obj);
   if (L === k) return [0, '和 ' + f.fab + ' 線上相同，不需要部署'];
   const bad = contentChecks(path, src(k).join('\n')).filter(c => c[0] === 0)[0];
   if (bad) return [0, '內容檢查不通過：' + bad[1]];
@@ -600,6 +603,10 @@ function createOrder(){
   const f = S.form;
   if (S.role !== 'eng') return no('開單由工程師操作');
   if (!f.cid || !f.fab || !f.cp || !f.purpose || !f.tag) return no('請依序完成 CID、廠區、Change Platform 單、目的和 Tag');
+  if (!SYS[f.cid] || SYS[f.cid].fabs.indexOf(f.fab) < 0) return no(f.cid + ' 沒有廠區 ' + f.fab);
+  if (['keep', 'restore'].indexOf(f.purpose) < 0) return no('目的只能是正式上線或 PI Run');
+  if (!tagsOf(f.cid)[f.tag]) return no(f.cid + ' 沒有 Tag ' + f.tag);
+  if (!cpList(f.cid, f.fab).some(c => c.id === f.cp)) return no(f.cp + ' 不能用：要選這個 CID、這個廠、已核准、執行日還沒過的 Change Platform 單');
   if (S.mrule === 'block' && f.tag[0] === 'D' && f.purpose === 'keep') return no('正式上線只能用 M 開頭的 Tag');
   if (!f.files.length) return no('請至少勾選一個檔案');
   const names = f.files.map(objName), dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
@@ -638,6 +645,8 @@ function runChecks(o, x){
     ck.push([cp.day === S.day ? 1 : 0, cp.day === S.day ? o.cp + ' 的執行日是今天' : o.cp + ' 的執行日是 ' + dl(cp.day) + '，今天是 ' + dl(S.day)]);
   }
   ck.push([L === x.exp ? 1 : 0, L === x.exp ? o.fab + ' 線上內容和平台預期的相同 ' + hx(L) : o.fab + ' 線上內容 ' + hx(L) + ' 和平台預期的 ' + hx(x.exp) + ' 不同', 'live']);
+  const seg = x.path.split('/'), okDir = seg[1] === 'ALL' || seg[1] === o.fab;
+  ck.push([okDir ? 1 : 0, okDir ? '檔案來自 /' + seg[0] + '/' + seg[1] + '/，是 ' + o.fab + ' 可以部署的資料夾' : '檔案來自 /' + seg[0] + '/' + seg[1] + '/，不是 ' + o.fab + ' 可以部署的資料夾']);
   const bad = contentChecks(x.path, src(x.newKey).join('\n')).filter(c => c[0] === 0);
   ck.push([bad.length ? 0 : 1, bad.length ? '內容檢查：' + bad.map(c => c[1]).join('；') : '內容建立的物件就是 ' + x.obj]);
   ck.push([h ? 0 : 1, h ? '單號 ' + h.id + ' 正在使用 ' + x.obj : '沒有其他單正在使用 ' + x.obj]);
@@ -1429,7 +1438,9 @@ function act(name, arg){
     }
   }
   else if (name === 'mrmerge'){
-    const m = S.mrs.filter(x => String(x.id) === arg)[0], base = tagsOf(m.cid)[latestTag(m.cid, m.branch) || m.base] || {}, files = Object.assign({}, base);
+    const m = S.mrs.filter(x => String(x.id) === arg)[0];
+    if (!m || m.st !== 'review'){ toast(no('這筆 MR 不在審查中')); render(); return; }
+    const base = tagsOf(m.cid)[latestTag(m.cid, m.branch) || m.base] || {}, files = Object.assign({}, base);
     Object.keys(m.chg).forEach(p => { files[p] = intern(m.chg[p]); });
     if (m.urg && S.role !== 'mgr'){ toast(no('緊急修正由主管審核')); render(); return; }
     m.tag = nextTag(m.cid, m.branch); S.xtags[m.cid] = S.xtags[m.cid] || {}; S.xtags[m.cid][m.tag] = files; m.st = 'merged'; m.rev = m.urg ? ROLE.mgr + '（緊急修正）' : 'GitLab 審查者';
@@ -1439,13 +1450,17 @@ function act(name, arg){
   else if (name === 'arc') S.modal = {kind:'arc', id:o.id};
   else if (name === 'mrreject'){
     const m = S.mrs.filter(x => String(x.id) === arg)[0];
-    if (m.urg && S.role !== 'mgr'){ r = no('緊急修正由主管審核'); }
+    if (!m || m.st !== 'review'){ r = no('這筆 MR 不在審查中'); }
+    else if (m.urg && S.role !== 'mgr'){ r = no('緊急修正由主管審核'); }
     else { m.st = 'rejected'; m.rev = m.urg ? ROLE.mgr : 'GitLab 審查者'; r = ok('MR !' + m.id + ' 已要求修改，作者可以繼續修改'); }
   }
   else if (name === 'mrfix'){
     const m = S.mrs.filter(x => String(x.id) === arg)[0];
-    S.ed = {cid:m.cid, branch:m.branch, chg:Object.assign({}, m.chg), cur:Object.keys(m.chg)[0], msg:m.msg, up:'', urg:m.urg, seen:{}}; m.st = 'closed';
-    r = ok('已把 MR !' + m.id + ' 的修改載回來。請在 IDE 修好後重新上傳，再送出');
+    if (!m || m.st !== 'rejected' || S.role !== 'eng'){ r = no('只有被要求修改的 MR，可以由工程師載回來繼續修改'); }
+    else {
+      S.ed = {cid:m.cid, branch:m.branch, chg:Object.assign({}, m.chg), cur:Object.keys(m.chg)[0], msg:m.msg, up:'', urg:m.urg, seen:{}}; m.st = 'closed';
+      r = ok('已把 MR !' + m.id + ' 的修改載回來。請在 IDE 修好後重新上傳，再送出');
+    }
   }
   else if (name === 'mruse'){
     const m = S.mrs.filter(x => String(x.id) === String(arg).split(':')[0])[0];
@@ -1472,8 +1487,12 @@ function act(name, arg){
     }
   }
   else if (name === 'rbcreate'){
-    const m = S.modal, r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), files = tagsOf(m.cid)[r0.prev.tag] || {};
+    const m = S.modal, r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), hd0 = holder(m.cid, m.fab, m.obj, null), dr0 = drifted(m.cid, m.fab, m.obj);
     if (S.role !== 'eng'){ r = no('退版單由工程師開立'); }
+    else if (!r0 || !r0.prev){ S.modal = null; r = no(m.obj + ' 沒有部署前備份，不能退版'); }
+    else if (kindOfContent(r0.prev.key) === 'TABLE'){ S.modal = null; r = no('資料表不提供退版（待決議）'); }
+    else if (hd0){ r = no('單號 ' + hd0.id + ' 正在使用 ' + m.obj + '，不能退版'); }
+    else if (dr0 !== !!m.exc){ m.exc = dr0; m.target = ''; r = no(m.fab + ' 線上的 ' + m.obj + ' 和剛才打開視窗時不同了，請重新確認'); }
     else if (!m.cp){ r = no('請選擇 Change Platform 單'); }
     else if (m.exc && (!m.target || !m.reason.trim())){ r = no('請選擇要退回的版本並填寫原因'); }
     else {

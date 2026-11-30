@@ -193,6 +193,21 @@ setLive(C, 'F99', 'V_ORDER_SUM', intern(src(liveOf(C, 'F99', 'V_ORDER_SUM')).joi
 const fd = fileCheck(F1, 'MAJOR/ALL/V_ORDER_SUM.sql'); T(fd[0] === 2 && /不是 Auto DDL 最後部署/.test(fd[1]), '開單時：線上有流程外修改的物件會提醒，主管簽核時看得到', fd[1]);
 T(matchTag(C, 'F12', 'XXX_SP', liveOf(C, 'F12', 'XXX_SP')) === 'M1.0.0.0' && matchTag(C, 'F99', 'V_ORDER_SUM', liveOf(C, 'F99', 'V_ORDER_SUM')) === '', '版本現況：用內容找出對應的 Tag；找不到就是「未對應 Tag」');
 
+/* ---------- 別廠的檔案、不合法的單（當初事故的那條路） ---------- */
+reset();
+const XF = 'MAJOR/F12/YY_SP.sp';
+T(tagsOf(C)['M1.1.0.0'][XF] !== liveOf(C, 'F99', 'YY_SP') && fileCheck(F1, XF)[0] === 0 && /不是 F99 可以部署的資料夾/.test(fileCheck(F1, XF)[1]), '開單時：別廠資料夾的檔案（F12 的版本）不能給 F99 用', fileCheck(F1, XF)[1]);
+r = mk(C, 'F99', 'CP-2410', 'keep', 'M1.1.0.0', [XF]); T(r.ok === false && /不是 F99 可以部署的資料夾/.test(r.msg), '開單時：就算繞過畫面硬選別廠的檔案，函式也會擋下', r.msg);
+const xo = mk(C, 'F99', 'CP-2410', 'keep', 'M1.1.0.0', ['MAJOR/F99/YY_SP.sp']); sign(xo);
+xo.objs[0].path = XF; xo.objs[0].newKey = tagsOf(C)['M1.1.0.0'][XF];
+r = runObj(xo, 0); T(!r.ok && xo.objs[0].blk.some(c => c[0] === 0 && /不是 F99 可以部署的資料夾/.test(c[1])) && liveOf(C, 'F99', 'YY_SP') !== tagsOf(C)['M1.1.0.0'][XF], '執行前：單子上的檔案如果來自別廠的資料夾，擋下，線上不變');
+r = mk(C, 'F99', 'CP-2418', 'keep', 'M1.1.0.0', ['MAJOR/F99/YY_SP.sp']); T(r.ok === false && /不能用/.test(r.msg), '開單時：別廠的 Change Platform 單不能用', r.msg);
+ticket(C, 'CP-2410').st = '審核中'; r = mk(C, 'F99', 'CP-2410', 'keep', 'M1.1.0.0', ['MAJOR/F99/YY_SP.sp']); ticket(C, 'CP-2410').st = '已核准';
+T(r.ok === false && /不能用/.test(r.msg), '開單時：還沒核准的 Change Platform 單不能用', r.msg);
+r = mk(C, 'F99', 'CP-2410', 'keep', 'M0.0.0.0', ['MAJOR/F99/YY_SP.sp']); T(r.ok === false && /沒有 Tag/.test(r.msg), '開單時：不存在的 Tag 不能用', r.msg);
+r = mk(C, 'F77', 'CP-2410', 'keep', 'M1.1.0.0', ['MAJOR/ALL/XXX_SP.sp']); T(r.ok === false && /沒有廠區/.test(r.msg), '開單時：這個系統沒有的廠區不能用', r.msg);
+r = mk(C, 'F99', 'CP-2410', 'rollback', 'M1.1.0.0', ['MAJOR/F99/YY_SP.sp']); T(r.ok === false, '開單時：不能自己把目的填成退版（退版單只能由平台帶出）', r.msg);
+
 /* ---------- 駁回、順序、資料表 ---------- */
 reset(); scope(C, 'CP-2410', 'ACC_SP'); scope(C, 'CP-2410', 'ACC2_SP'); scope(C, 'CP-2410', 'T_ACC');
 addTag(C, 'M9.8.1.0', {[P]:proc('ACC_SP', 'a'), [P2]:proc('ACC2_SP', 'b'), 'MINOR/ALL/T_ACC.sql':table('T_ACC', 'A')});
@@ -224,8 +239,14 @@ T(/例外退版/.test(rbItems(g2)[0].why), '線上有流程外修改時，不能
 const archived = liveOf(C, 'F99', 'ACC_SP');
 S.role = 'eng'; act('rbopen', C + '|F99|ACC_SP'); T(S.modal && S.modal.exc === true, '例外退版：平台認出線上有流程外修改');
 const before9 = S.orders.length; act('rbcreate'); T(S.orders.length === before9, '例外退版：沒選要退回哪一版、沒寫原因，不能開單');
+S.modal.exc = false; act('rbcreate'); T(S.orders.length === before9 && S.modal.exc === true, '例外退版：就算繞過畫面當成一般退版送出，平台也會重新核對線上，仍然要走例外');
 S.modal.target = 'prev'; S.modal.reason = '臨時修補要撤掉'; act('rbcreate'); const ex = order(S.sel);
 T(ex.purpose === 'rollback' && ex.exc && ex.exc.archive === archived && ex.exc.reason === '臨時修補要撤掉' && ex.sign === '待簽核', '例外退版：寫了原因才開單，被覆蓋的流程外內容存檔在單子上，仍要主管簽核');
+sign(ex); r = runObj(ex, 0); T(r.ok && liveOf(C, 'F99', 'ACC_SP') === intern(proc('ACC_SP', 'v0')), '例外退版單簽核後執行，線上回到選定的版本', r.msg);
+S.modal = {kind:'rb', exc:false, target:'', reason:'', cid:C, fab:'F99', obj:'ACC_SP', cp:'CP-2410'}; const before10 = S.orders.length; act('rbcreate');
+T(S.orders.length === before10, '物件正被一張還沒結案的單使用時，不能再開退版單'); S.modal = null;
+S.modal = {kind:'rb', exc:false, target:'', reason:'', cid:C, fab:'F12', obj:'T_ORDER_HIST', cp:'CP-2418'}; act('rbcreate');
+T(S.orders.length === before10 && S.modal === null, '沒有部署前備份的物件不能退版');
 
 /* ---------- 上傳檔案與送 MR ---------- */
 reset();
@@ -258,6 +279,8 @@ const e3 = edState(); e3.cid = C; e3.branch = 'master'; e3.chg = {[UP]:proc('XXX
 act('mrsubmit'); const rm = S.mrs[0];
 act('mrreject', String(rm.id)); T(rm.st === 'review', '緊急修正：工程師不能自己要求修改或結束審核');
 S.role = 'mgr'; act('mrreject', String(rm.id)); S.role = 'eng'; T(rm.st === 'rejected', '審查沒過是「要求修改」');
+act('mrmerge', String(rm.id)); T(rm.st === 'rejected' && !rm.tag, '已經被要求修改的 MR 不能再通過');
+act('mrmerge', String(um.id)); T(um.tag === 'M1.1.0.2' && !tagsOf(C)['M1.1.0.3'], '已經合併的 MR 不會被重複合併');
 act('mrfix', String(rm.id)); T(rm.st === 'closed' && edState().chg[UP] === proc('XXX_SP', 'needs-rework') && !(edState().seen || {})[UP], '作者把修改載回來重新上傳，要重新確認差異');
 
 return R;
