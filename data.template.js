@@ -22,7 +22,7 @@ window.AUTODDL_DATA = {
     }
   },
   "changeTickets": {
-    "C0001": [ { "id": "CP-0001", "fab": "F01", "date": "2026-11-30" } ]
+    "C0001": [ { "id": "CP-0001", "fab": "F01", "date": "2026-11-30", "status": "已核准", "objects": ["DEMO_SP"] } ]
   },
   "live": {
     "C0001": { "F01": { "DEMO_SP": "CREATE OR REPLACE PROCEDURE DEMO_SP IS\nBEGIN\n  NULL;\nEND;" } }

@@ -112,63 +112,142 @@ window.AUTODDL_DATA = {
       {
         "id": "CP-2410",
         "fab": "F99",
-        "date": "2026-11-30"
+        "date": "2026-11-30",
+        "status": "已核准",
+        "objects": [
+          "NOTE",
+          "T_ORDER_HIST",
+          "T_TMP_ORDER",
+          "V_ORDER_SUM",
+          "XXX_SP",
+          "YY_SP"
+        ]
       },
       {
         "id": "CP-2418",
         "fab": "F12",
-        "date": "2026-12-02"
+        "date": "2026-12-02",
+        "status": "已核准",
+        "objects": [
+          "NOTE",
+          "T_ORDER_HIST",
+          "T_TMP_ORDER",
+          "V_ORDER_SUM",
+          "XXX_SP",
+          "YY_SP"
+        ]
       },
       {
         "id": "CP-2421",
         "fab": "F99",
-        "date": "2026-12-07"
+        "date": "2026-12-07",
+        "status": "已核准",
+        "objects": [
+          "NOTE",
+          "T_ORDER_HIST",
+          "T_TMP_ORDER",
+          "V_ORDER_SUM",
+          "XXX_SP",
+          "YY_SP"
+        ]
       }
     ],
     "C5678": [
       {
         "id": "CP-2411",
         "fab": "F12",
-        "date": "2026-11-30"
+        "date": "2026-11-30",
+        "status": "已核准",
+        "objects": [
+          "SHIP_FEE",
+          "T_SHIP",
+          "T_SHIP_FEE"
+        ]
       },
       {
         "id": "CP-2441",
         "fab": "F12",
-        "date": "2026-11-30"
+        "date": "2026-11-30",
+        "status": "已核准",
+        "objects": [
+          "SHIP_FEE",
+          "T_SHIP",
+          "T_SHIP_FEE"
+        ]
       },
       {
         "id": "CP-2440",
         "fab": "F77",
-        "date": "2026-11-30"
+        "date": "2026-11-30",
+        "status": "已核准",
+        "objects": [
+          "SHIP_FEE",
+          "T_SHIP",
+          "T_SHIP_FEE"
+        ]
       },
       {
         "id": "CP-2420",
         "fab": "F77",
-        "date": "2026-12-03"
+        "date": "2026-12-03",
+        "status": "已核准",
+        "objects": [
+          "SHIP_FEE",
+          "T_SHIP",
+          "T_SHIP_FEE"
+        ]
       }
     ],
     "C1236": [
       {
         "id": "CP-2415",
         "fab": "F77",
-        "date": "2026-11-30"
+        "date": "2026-11-30",
+        "status": "已核准",
+        "objects": [
+          "QUOTE_CALC",
+          "QUOTE_SP"
+        ]
       },
       {
         "id": "CP-2422",
         "fab": "F99",
-        "date": "2026-12-01"
+        "date": "2026-12-01",
+        "status": "已核准",
+        "objects": [
+          "QUOTE_CALC",
+          "QUOTE_SP"
+        ]
       }
     ],
     "C2001": [
       {
         "id": "CP-2430",
         "fab": "F99",
-        "date": "2026-11-30"
+        "date": "2026-11-30",
+        "status": "已核准",
+        "objects": [
+          "FEE_CALC_SP",
+          "FEE_POST_SP",
+          "FEE_RATE_FN",
+          "FEE_RULE_SP",
+          "V_FEE_DAILY",
+          "V_FEE_SUM"
+        ]
       },
       {
         "id": "CP-2433",
         "fab": "F12",
-        "date": "2026-12-04"
+        "date": "2026-12-04",
+        "status": "已核准",
+        "objects": [
+          "FEE_CALC_SP",
+          "FEE_POST_SP",
+          "FEE_RATE_FN",
+          "FEE_RULE_SP",
+          "V_FEE_DAILY",
+          "V_FEE_SUM"
+        ]
       }
     ]
   },
