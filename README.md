@@ -1,0 +1,122 @@
+# Auto DDL 離線版原型
+
+這是「Auto DDL 物件執行版」的離線打包，不需要網路，也不需要安裝任何東西。
+畫面上的所有資料都放在 `data.js`，替換成公司內部資料即可使用。
+
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `index.html` | 原型本體。直接用瀏覽器開啟。 |
+| `data.js` | 資料檔，目前是虛構的範例資料。 |
+| `data.template.js` | 最小資料範本：一個系統、一個廠、一個物件。 |
+| `fonts/` | 英文字型（Host Grotesk、EB Garamond、JetBrains Mono，皆為 SIL OFL 授權）。中文使用電腦內建的微軟正黑體、新細明體。 |
+
+## 使用方式
+
+1. 把整個資料夾複製到內部環境，四個項目要放在同一層。
+2. 用 Edge 或 Chrome（111 版以後）開啟 `index.html`。
+3. 右下角的「原型工具」可以切換工程師／主管身分、設定下一次 Run 的結果、模擬有人直接修改線上物件、把日期往後推一天、復原至初始狀態。
+
+注意：操作過程不會存檔，重新整理頁面就會回到 `data.js` 的初始狀態。
+
+## 替換成公司資料
+
+1. 把 `data.template.js` 另存成 `data.js`，取代原本的範例。
+2. 依照下方的結構填入資料。
+3. 重新整理 `index.html`。如果資料有錯，畫面最上方會列出「資料檔有 N 個問題」以及問題所在。
+
+### 共通規則
+
+- **所有 SQL 都放完整的文字**，例如 `"CREATE OR REPLACE PROCEDURE ...\nEND;"`。
+- **平台用「文字是否完全相同」判斷版本是否一致**，例如線上內容和 Tag 裡的檔案是否相同。換行符號（CRLF／LF）和檔尾空白會自動忽略，其他差異（包含空白、大小寫）都會被視為不同版本。
+- **物件名稱取自檔名**，去掉副檔名。例如 `MAJOR/ALL/XXX_SP.sp` 的物件名稱是 `XXX_SP`。
+- **物件類型取自檔案內容**中的 `CREATE ... PROCEDURE／VIEW／FUNCTION／TABLE`。`/MAJOR` 底下只會列出 Procedure／View／Function，`/MINOR` 底下只會列出 Table；類型不符或讀不出類型的檔案不會出現在開單清單。
+- **日期**一律用 `YYYY-MM-DD`。
+- **Tag** 用 `M` 開頭代表 master，`D` 開頭代表 develop，例如 `M1.1.0.0`。
+
+### 結構
+
+```js
+window.AUTODDL_DATA = {
+  today: "2026-11-30",                 // 原型裡的「今天」；Change Platform 單的執行日要等於今天才能 Run
+  roles: { eng: "工程師 小陳", mgr: "主管 林經理" },     // 畫面上顯示的名字
+  grants: { read: "APP_READ_ROLE", write: "APP_WRITE_ROLE" }, // Preview SQL 附加的授權帳號
+
+  systems: {                           // 每個 CID
+    "C1234": {
+      name: "訂單計價系統",
+      fabs: ["F99", "F12"],            // 這個系統部署的廠區
+      tags: {                          // GitLab 每個 Tag 的檔案：路徑 → 檔案內容
+        "M1.1.0.0": {
+          "MAJOR/ALL/XXX_SP.sp": "CREATE OR REPLACE PROCEDURE XXX_SP ...",
+          "MAJOR/F99/YY_SP.sp":  "CREATE OR REPLACE PROCEDURE YY_SP ...",
+          "MINOR/ALL/T_ORDER_HIST.sql": "CREATE TABLE T_ORDER_HIST ..."
+        }
+      }
+    }
+  },
+
+  changeTickets: {                     // Change Platform 單，依 CID 分
+    "C1234": [ { id: "CP-2410", fab: "F99", date: "2026-11-30" } ]
+  },
+
+  live: {                              // 各廠資料庫裡「現在實際的內容」：CID → 廠 → 物件 → 內容
+    "C1234": { "F99": { "XXX_SP": "CREATE OR REPLACE PROCEDURE XXX_SP ..." } }
+  },
+
+  records: {                           // Auto DDL 的版本紀錄：每個廠、每個物件最後一次經 Auto DDL 結案的版本
+    "C1234": { "F99": { "XXX_SP": {
+      content: "...",                  // 當時部署的內容
+      tag: "M1.0.0.0",
+      order: "1101",                   // Auto DDL 單號
+      prev: {                          // 選填：那次部署前自動備份的內容，「退回部署前備份」用的就是它
+        content: "...",
+        tag: "M0.9.0.0",               // 備份剛好等於某個 Tag 時填；部署前就有流程外修改時填 ""
+        order: "1101",
+        outside: false,                // 部署前的線上內容是不是流程外版本
+        recordTag: "M0.9.0.0"          // 當時紀錄中應該是哪個 Tag
+      }
+    } } }
+  },
+
+  orders: [                            // Auto DDL 單（可以是空陣列）
+    {
+      id: "9020", date: "2026-11-29",
+      type: "Major",                   // Major 或 Minor
+      purpose: "keep",                 // keep 正式上線／restore 測試後還原／rollback 退版
+      cid: "C2001", fab: "F99", tag: "M1.4.0.0", cp: "CP-2430",
+      sign: "已簽核",                  // 待簽核／已簽核／已退單
+      closed: false,
+      objects: [                       // 依執行順序排列
+        {
+          path: "MAJOR/ALL/FEE_CALC_SP.sp",   // 要在這個 Tag 裡找得到；或改用 content 直接提供內容
+          status: "Success",           // Wait／Success／Fail
+          runs: 1,                     // 已執行次數
+          before: "...",               // 開單時該廠線上的內容；新建的物件填 null
+          backup: "...",               // 第一次 Run 前自動備份的內容；還沒 Run 填 null
+          note: ""
+        }
+      ],
+      log: [ { date: "2026-11-29", who: "eng", text: "開單：..." } ]   // who：eng／mgr／sys
+    }
+  ]
+};
+```
+
+### 從內部系統取得資料的建議
+
+- **systems.tags**：從 GitLab 每個 Tag 匯出 `/MAJOR`、`/MINOR` 底下的檔案內容。可以用 `git archive <tag>`，或 GitLab API 的 repository files。
+- **live**：從各廠資料庫取出物件目前的內容。Procedure／Function 可以查 `ALL_SOURCE`，或用 `DBMS_METADATA.GET_DDL`；View、Table 用 `DBMS_METADATA.GET_DDL`。
+  - 平台是逐字比對文字，所以取出的格式要和 GitLab 檔案一致（例如有沒有 `CREATE OR REPLACE`、結尾的 `/`）。
+  - 如果兩邊格式不同，請先統一，否則每個物件都會被判定為「有差異」或「流程外修改」。
+- **records**：從 Auto DDL 的歷史單據整理。目前的 Auto DDL 沒有部署前備份，所以 `prev` 可以先不填，畫面上就不會出現退版按鈕。
+- **changeTickets**：從 Change Platform 匯出各 CID、各廠還能用的單。
+- **orders**：可以先留空，在原型裡自己開單。
+
+## 原型的限制
+
+- 執行結果由「原型工具」決定，沒有呼叫 DBA API。
+- MR 的審查、合併和打 Tag 都是模擬的，沒有真的連 GitLab。
+- 操作不會存檔，重新整理就會恢復初始資料。
+- 上傳的檔案只存在瀏覽器記憶體裡，不會離開這台電腦。

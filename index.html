@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto DDL（離線版）</title>
+<script src="data.js"></script>
+<style>
+/* 字型：英文字型隨附在 fonts/；中文使用電腦內建字型（微軟正黑體、新細明體等） */
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/host-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/host-grotesk-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/host-grotesk-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Host Grotesk';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/host-grotesk-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/eb-garamond-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'EB Garamond';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/eb-garamond-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/jetbrains-mono-latin-600-normal.woff2) format('woff2')}
+
+/* VOICE work: a deployment console fab engineers open every day
+   IDEA a bound change ledger: each Auto DDL order is a ledger entry, stamped by stage, with the next action written in the margin
+   PICTURE the order entry itself: serif title, stage stamps, the next-step slip, the object rows
+   COLOUR warm paper #fbf4ea, inset panels #f2ebe2, black ink, burgundy #7a1f33 only on actions and "your turn"
+   TYPE EB Garamond (+ Noto Serif TC) for headings, Host Grotesk (+ Noto Sans TC) for reading, JetBrains Mono for paths and versions
+   LAYOUT brand row over a full-width navigation, content in a 1200px column; phone stacks with nav scrolling sideways */
+:root{
+  --bg:#FBF4EA; --card:#F2EBE2; --raise:#FBF4EA; --ink:#000000; --ink2:#393939; --quiet:#525151; --rule:#DCD5CC; --hair:#DCD5CC;
+  --side:#FBF4EA; --side-ink:#393939;
+  --brand:#7A1F33; --brand-ink:#7A1F33; --on-brand:#FCFCFD; --brand-soft:#F1E1DF; --turn:#EEDCD8;
+  --ok:#2C6340; --ok-soft:#E3EEDF; --no:#A3341B; --no-soft:#F8E2DA; --wait:#7A5200; --wait-soft:#F6EACB;
+  --sop:#7A1F33; --sop-soft:#F1E1DF;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"Host Grotesk","Microsoft JhengHei","微軟正黑體","Noto Sans TC","PingFang TC",sans-serif;
+  --serif:"EB Garamond","Noto Serif TC","PMingLiU","新細明體","Songti TC",serif;
+  color-scheme:light;
+}
+:root,:root[data-theme="dark"]{color-scheme:light}
+html{background:#FBF4EA}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 14.5px/1.6 var(--sans)}
+button,select,input{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+.mono{font-family:var(--mono);font-size:13px}
+.sub{font-size:13px;color:var(--quiet)}
+.top{height:52px;background:var(--card);border-bottom:1px solid var(--rule);display:flex;align-items:center;gap:12px;padding:0 18px}
+.top b{font-size:18px}
+.top .logo{width:22px;height:22px;border-radius:6px;background:var(--brand)}
+.top .who{margin-left:auto;font-size:13px;color:var(--quiet)}
+.shell{display:grid;grid-template-columns:190px minmax(0,1fr);min-height:calc(100vh - 52px)}
+.side{background:var(--side);padding:14px 10px;display:flex;flex-direction:column;gap:4px}
+.side button{appearance:none;border:0;background:transparent;color:var(--side-ink);text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer;display:flex;flex-direction:column}
+.side button small{font-size:12px;opacity:.75}
+.side button[aria-current="page"]{background:var(--brand);color:#fff}
+.side button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.main{padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;min-width:0}
+.card h2{font-size:15.5px;margin-bottom:10px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-weight:500;font-size:12.5px;color:var(--quiet);text-align:left;white-space:nowrap}
+th,td{padding:8px 12px 8px 0;border-top:1px solid var(--rule);vertical-align:middle}
+thead th{border-top:0}
+tr.row{cursor:pointer}
+tr.row:hover td{background:var(--bg)}
+tr.sel td{background:var(--brand-soft)}
+tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand)}
+.nowrap{white-space:nowrap}
+.lower{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+.info dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:0}
+.info dt{color:var(--quiet);font-size:13px}
+.info dd{margin:0;overflow-wrap:anywhere;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.icons{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
+.ibtn{appearance:none;border:1px solid var(--rule);background:var(--card);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;min-width:64px;font-size:12.5px}
+.ibtn svg{width:20px;height:20px}
+.ibtn:hover{border-color:var(--ink)}
+.ibtn[disabled]{opacity:.4;cursor:not-allowed}
+.why{font-size:12.5px;color:var(--quiet)}
+.objs{list-style:none;margin:0;padding:0}
+.objs > li{padding:12px 0;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:8px}
+.objs > li:first-child{border-top:0}
+.orow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.orow .path{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.st{display:inline-block;min-width:76px;text-align:center;font:600 12.5px/1.8 var(--mono);border-radius:6px;border:1px solid currentColor;white-space:nowrap}
+.st.Success{color:var(--ok);background:var(--ok-soft)}
+.st.Wait{color:var(--wait);background:var(--wait-soft)}
+.st.Fail{color:var(--no);background:var(--no-soft)}
+.st.Restored{color:var(--quiet)}
+.pill{display:inline-block;font-size:12px;line-height:1.7;padding:0 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.pill.ok{color:var(--ok)} .pill.wait{color:var(--wait)} .pill.no{color:var(--no)} .pill.na{color:var(--quiet)}
+.btn{appearance:none;border:1px solid var(--rule);background:var(--card);border-radius:7px;padding:6px 12px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--ink)}
+.btn.go{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.warn{border-color:var(--no);color:var(--no)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,.ibtn:focus-visible,select:focus-visible,input:focus-visible,.link:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.link{appearance:none;border:0;background:transparent;padding:0;text-decoration:underline;cursor:pointer;font:inherit}
+.empty{color:var(--quiet)}
+.cnt{font-family:var(--mono)}
+.cnt.done{color:var(--ok);font-weight:600}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.checks li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;font-size:13.5px;padding:4px 8px;border-radius:6px;background:var(--bg)}
+.checks li i{font-style:normal;font:700 11px/18px var(--mono);width:18px;height:18px;border-radius:50%;text-align:center;color:#fff;background:var(--ok)}
+.checks li.x{background:var(--no-soft)} .checks li.x i{background:var(--no)}
+.checks li.w{background:var(--wait-soft)} .checks li.w i{background:var(--wait)}
+.box{border:1px solid var(--rule);border-left:4px solid var(--no);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.box.w{border-left-color:var(--wait)}
+.box .acts{display:flex;flex-wrap:wrap;gap:8px}
+.sop{display:none;font-size:11.5px;line-height:1.6;padding:0 7px;border-radius:999px;background:var(--sop-soft);color:var(--sop);border:1px solid var(--sop);white-space:nowrap;vertical-align:1px}
+.marks .sop{display:inline-block}
+.form{display:grid;gap:16px;max-width:820px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field > label,.field > .lb{font-weight:500;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.field select{padding:7px 9px;border:1px solid var(--quiet);border-radius:7px;background:var(--card);max-width:360px}
+.opts{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.opts label{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--rule);border-radius:8px;cursor:pointer}
+.opts label:has(input:checked){border-color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
+.opts input{margin-top:4px}
+.opts em{display:block;font-style:normal;font-size:12.5px;color:var(--quiet)}
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree{border:1px solid var(--rule);border-radius:8px;padding:8px 10px}
+.tree ul{margin-left:12px;padding-left:12px;border-left:1px dashed var(--rule)}
+.tree .dir{display:flex;align-items:center;gap:6px;padding:5px 0;font-family:var(--mono);font-size:13px;font-weight:600;cursor:pointer}
+.tree label.f{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:5px 0;cursor:pointer}
+.tree input{width:16px;height:16px}
+.tree .ic{width:16px;height:16px;flex:none;color:var(--quiet)}
+.tree .kind{font-size:12px;color:var(--quiet)}
+.tree .cmp{margin-left:auto}
+.tree .off{opacity:.55}
+.tree .off label.f{cursor:not-allowed}
+.ph h1{font-size:20px}
+.ph p{margin-top:2px}
+.log ol{list-style:none;margin:0;padding:0}
+.log li{display:grid;grid-template-columns:110px minmax(0,1fr);gap:2px 10px;padding:6px 0;border-top:1px solid var(--rule);font-size:13.5px}
+.log li:first-child{border-top:0}
+.log .t{font-family:var(--mono);font-size:12.5px;color:var(--quiet)}
+.cell{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.modal-bg{position:fixed;inset:0;background:rgba(10,15,22,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:60}
+.modal{background:var(--card);border-radius:12px;width:min(820px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden}
+.modal header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--rule)}
+.modal header b{flex:1;overflow-wrap:anywhere}
+.modal pre{margin:0;padding:12px 0;overflow:auto;font:12.5px/1.65 var(--mono)}
+.modal pre span{display:block;padding:0 16px;white-space:pre}
+.modal .a{background:var(--ok-soft)} .modal .d{background:var(--no-soft)} .modal .g{color:var(--quiet)}
+.modal footer{padding:10px 16px;border-top:1px solid var(--rule);font-size:12.5px;color:var(--quiet)}
+.toast{position:fixed;top:62px;left:50%;transform:translateX(-50%);z-index:70;padding:9px 16px;border-radius:9px;font-weight:500;max-width:calc(100vw - 32px);box-shadow:0 6px 18px rgba(0,0,0,.15)}
+.toast.ok{background:var(--ok-soft);border:1px solid var(--ok)}
+.toast.no{background:var(--no-soft);border:1px solid var(--no)}
+.tools-btn{position:fixed;right:14px;bottom:14px;z-index:50;border:1.5px dashed #A2510B;background:#FBEBDA;color:#14202C;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:500}
+.tools{position:fixed;right:14px;bottom:58px;z-index:50;width:min(340px,calc(100vw - 28px));max-height:calc(100vh - 120px);overflow:auto;background:var(--card);border:1.5px dashed #A2510B;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.tools .row{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:1px solid var(--rule);background:var(--card);border-radius:999px;padding:5px 11px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.tools select{padding:5px 8px;border:1px solid var(--quiet);border-radius:7px;background:var(--card)}
+.stages{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px}
+.stages li{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border:1px solid var(--rule);border-radius:999px;font-size:13px;color:var(--quiet);background:var(--card)}
+.stages li b{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:600 11.5px/1 var(--mono);background:var(--bg)}
+.stages li.done{color:var(--ok);border-color:var(--ok)} .stages li.done b{background:var(--ok);color:#fff}
+.stages li.now{color:var(--ink);border-color:var(--brand);background:var(--brand-soft);font-weight:600} .stages li.now b{background:var(--brand);color:#fff}
+.stages li.stop{color:var(--no);border-color:var(--no)} .stages li.stop b{background:var(--no);color:#fff}
+.detail{display:flex;flex-direction:column;gap:12px}
+.dhead{display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:space-between;align-items:flex-start}
+.next{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:10px;border:1px solid var(--rule);background:var(--bg)}
+.next.mine{border:2px solid var(--brand);background:var(--brand-soft)}
+.ntext{flex:1 1 320px;min-width:0}
+.nlab{font-size:12.5px;font-weight:600;color:var(--brand);letter-spacing:.04em}
+.nacts{display:flex;flex-wrap:wrap;gap:8px}
+.plansum{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:14px}
+.plus{color:var(--ok)} .minus{color:var(--no)}
+.objt td{vertical-align:top}
+.sub2{display:block;font-size:12.5px;color:var(--quiet)}
+.rowacts{display:flex;flex-wrap:wrap;gap:6px}
+.btn.sm{padding:4px 10px;font-size:13px}
+.sub-row td{border-top:0;padding-top:0}
+.wizard{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+.wsteps{display:flex;flex-direction:column;gap:10px;min-width:0}
+.wstep{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:12px 16px}
+.wstep header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wstep header b{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:600 13px/1 var(--mono);background:var(--brand);color:#fff}
+.wstep.done header b{background:var(--ok)}
+.wstep.locked{opacity:.6} .wstep.locked header b{background:var(--quiet)}
+.wstep h3{font-size:15px}
+.wbody{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.frow{display:flex;flex-wrap:wrap;gap:12px}
+.frow .field{flex:1 1 200px}
+.opts label.dis{opacity:.55;cursor:not-allowed}
+.warnline{font-size:13px;color:var(--wait)}
+.wsum{position:sticky;top:12px;display:flex;flex-direction:column;gap:10px}
+.planlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.planlist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:6px 0;border-bottom:1px solid var(--rule);font-size:13.5px}
+.btn.block{width:100%;text-align:center;padding:10px}
+.checks li.n i{background:var(--quiet)}
+.cbody{padding:12px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.clist{margin:0;padding-left:20px;display:grid;gap:6px}
+.clist li span{margin-right:12px}
+.cfoot{display:flex;justify-content:flex-end;gap:8px}
+@media (max-width:1000px){.wizard{grid-template-columns:minmax(0,1fr)} .wsum{position:static}}
+@media (max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{flex-direction:row;overflow-x:auto;padding:8px}
+  .side button{white-space:nowrap;padding:8px 12px}
+  .lower{grid-template-columns:minmax(0,1fr)}
+  .main{padding:12px}
+}
+
+
+/* ---------- 帳冊風格 ---------- */
+body{font-size:16px;line-height:1.6;font-variant-numeric:tabular-nums}
+::selection{background:var(--brand);color:var(--on-brand)}
+:focus-visible{outline:2px solid var(--brand-ink);outline-offset:2px}
+h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:-.005em}
+.top{height:auto;min-height:72px;background:var(--bg);border:0;padding:16px max(24px,calc((100% - 1200px)/2));gap:14px}
+.top b{font:600 26px/1 var(--serif);letter-spacing:-.01em}
+.top .logo{width:28px;height:28px;border-radius:8px;background:var(--brand);box-shadow:inset 0 0 0 7px var(--brand),inset 0 0 0 9px var(--bg)}
+.top .who{font-size:14px;color:var(--ink2)}
+.top .who::before{content:"目前身分 ";color:var(--quiet)}
+.top .pill.na{border-color:var(--rule);color:var(--quiet)}
+.shell{display:block;min-height:0}
+.side{position:sticky;top:0;z-index:5;flex-direction:row;align-items:center;gap:4px;padding:8px max(24px,calc((100% - 1200px)/2));background:var(--card);overflow-x:auto}
+.side .nl{flex-direction:row;appearance:none;border:0;background:transparent;color:var(--ink2);padding:9px 14px;border-radius:8px;cursor:pointer;font:500 15px/1.2 var(--sans);white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.side .nl:hover{background:var(--bg);color:var(--ink)}
+.side .nl[aria-current="page"]{background:var(--bg);color:var(--ink);font-weight:700;box-shadow:inset 0 -2px 0 var(--brand-ink)}
+.side .nl .n{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--brand);color:var(--on-brand);font:700 12.5px/22px var(--sans);text-align:center}
+.side .sp{flex:1 1 auto}
+.side .na2{appearance:none;cursor:pointer;white-space:nowrap;border-radius:8px;padding:8px 14px;font:600 14.5px/1.2 var(--sans);border:1px solid var(--brand-ink);color:var(--brand-ink);background:transparent}
+.side .na2:hover{background:var(--brand-soft)}
+.side .na2[aria-current="page"]{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.main{max-width:1248px;margin:0 auto;padding:40px 24px 85px;gap:28px;background:transparent}
+.card{background:var(--card);border:0;border-radius:8px;padding:22px 24px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.card h2{font:500 26px/1.15 var(--serif);margin-bottom:14px}
+.ph h1{font:500 clamp(40px,4.3vw,61px)/1.04 var(--serif);letter-spacing:-.015em}
+.ph .sub{font-size:16px;color:var(--ink2);margin-top:10px;max-width:60ch}
+.sub{color:var(--quiet)}
+th{color:var(--quiet);font-weight:600;font-size:13px;border:0;padding-bottom:10px}
+th,td{border-top:0;padding:11px 14px 11px 0}
+tbody tr:nth-child(odd) td{background:color-mix(in srgb,var(--bg) 55%,transparent)}
+tbody tr td:first-child{border-radius:8px 0 0 8px;padding-left:12px} tbody tr td:last-child{border-radius:0 8px 8px 0}
+thead th:first-child{padding-left:12px}
+tr.row:hover td{background:var(--bg)}
+tr.sel td,tr.sel:hover td{background:var(--turn)}
+tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--brand-ink)}
+.link{color:var(--ink);text-decoration-color:var(--brand-ink);text-underline-offset:3px}
+.btn{border:1px solid var(--ink2);border-radius:8px;font-weight:600;padding:9px 16px;background:transparent;color:var(--ink)}
+.btn:hover:not(:disabled){background:var(--bg)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn.go{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.btn.go:hover:not(:disabled){background:color-mix(in srgb,var(--brand) 86%,#000)}
+.btn.warn{border-color:var(--wait);color:var(--wait)}
+.btn:disabled{border-color:var(--rule);color:var(--quiet);background:transparent;cursor:not-allowed}
+.btn.sm{padding:5px 11px;font-size:13.5px}
+.pill{border-radius:999px;font-weight:600;font-size:12.5px;padding:1px 10px;border:0}
+.pill.ok{background:var(--ok-soft);color:var(--ok)} .pill.no{background:var(--no-soft);color:var(--no)} .pill.wait{background:var(--wait-soft);color:var(--wait)} .pill.na{background:transparent;box-shadow:inset 0 0 0 1px var(--rule);color:var(--quiet)}
+.st{border-radius:8px;border:0;font-weight:600}
+.st.Success{background:var(--ok-soft);color:var(--ok)} .st.Fail{background:var(--no-soft);color:var(--no)} .st.Wait{background:var(--wait-soft);color:var(--wait)}
+.sop{border-radius:999px;border:0;background:var(--sop-soft);color:var(--sop);font-weight:600}
+.stages{gap:6px}
+.stages li{border:1px solid var(--rule);border-radius:999px;padding:5px 12px 5px 5px;background:transparent;font-weight:500;color:var(--quiet)}
+.stages li b{border-radius:50%;width:22px;height:22px;background:var(--bg);color:var(--quiet);font-family:var(--sans)}
+.stages li.done{color:var(--ok);border-color:transparent;background:var(--ok-soft)} .stages li.done b{background:var(--ok);color:var(--bg)}
+.stages li.now{color:var(--on-brand);background:var(--brand);border-color:var(--brand);font-weight:700} .stages li.now b{background:var(--on-brand);color:var(--brand)}
+.stages li.stop{color:var(--no);background:var(--no-soft);border-color:transparent} .stages li.stop b{background:var(--no);color:var(--bg)}
+.dhead h2{font:500 34px/1.1 var(--serif)!important}
+.detail{gap:18px}
+.next{border:0;border-radius:8px;background:var(--raise);padding:18px 20px;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.next.mine{background:var(--turn);box-shadow:inset 4px 0 0 var(--brand-ink)}
+.nlab{font:600 13px/1.3 var(--sans);color:var(--quiet)}
+.next.mine .nlab{color:var(--brand-ink)}
+.next p{font:500 19px/1.4 var(--serif);margin-top:4px;color:var(--ink)}
+.plansum{padding:0;border:0}
+.plansum b{font:600 18px/1 var(--serif)}
+.plus{color:var(--ok);font-weight:600} .minus{color:var(--no);font-weight:600}
+.box{border-radius:8px!important}
+.wizard{gap:24px}
+.wstep{background:var(--card);border:0;border-radius:8px;padding:18px 22px;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.wstep header b{border-radius:50%;width:28px;height:28px;background:var(--ink);color:var(--bg);font-family:var(--sans)}
+.wstep.done header b{background:var(--ok);color:var(--bg)}
+.wstep.locked{opacity:1;background:transparent;box-shadow:inset 0 0 0 1px var(--rule);color:var(--quiet)}
+.wstep.locked header b{background:transparent;box-shadow:inset 0 0 0 1px var(--rule);color:var(--quiet)}
+.wstep h3{font:500 22px/1.2 var(--serif)}
+.wsum{top:72px}
+.wsum h2{font-size:24px}
+.checks li{border-radius:8px;background:transparent;padding:5px 6px}
+.checks li i{border-radius:50%}
+.checks li.n i{background:var(--rule);color:var(--ink2)}
+.opts label{border-radius:8px!important;border:1px solid var(--rule)!important;background:var(--raise)}
+.opts label:has(input:checked){border-color:var(--brand-ink)!important;box-shadow:inset 0 0 0 1px var(--brand-ink)}
+select,input[type=search]{border-radius:8px!important;border:1px solid var(--ink2)!important;background:var(--raise)!important;color:var(--ink);min-height:44px;font-size:16px;padding:8px 12px}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand);width:17px;height:17px}
+.tree .cmp{border-radius:999px}
+.modal{border:0;border-radius:8px;background:var(--bg);box-shadow:0 24px 60px rgba(20,19,20,.28)}
+.modal header{border-bottom:1px solid var(--rule)}
+.modal header b{font:500 20px/1.2 var(--serif)}
+.tools{border-radius:8px!important}
+.tools-btn{border-radius:8px!important}
+/* 首頁數字與清單篩選 */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:26px}
+.kpi{appearance:none;text-align:left;cursor:pointer;background:var(--card);border:0;border-radius:8px;padding:16px 18px;color:var(--ink);box-shadow:inset 0 1px 2px rgba(0,0,0,.06)}
+.kpi:hover{background:var(--brand-soft)}
+.kpi b{display:block;font:500 44px/1 var(--serif)}
+.kpi span{font-size:14px;color:var(--ink2)}
+.kpi.me{background:var(--turn)} .kpi.me b{color:var(--brand-ink)}
+.lbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.lbar h2{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{appearance:none;cursor:pointer;border:1px solid var(--rule);background:var(--raise);color:var(--ink2);border-radius:999px;padding:6px 14px;font:500 14px/1.2 var(--sans)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lbar input[type=search]{width:min(260px,100%)}
+.empty{color:var(--quiet);padding:14px 0}
+@media (max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){
+  .top{min-height:60px;padding:12px 16px;flex-wrap:wrap}
+  .top b{font-size:22px}
+  .side{padding:8px 16px}
+  .main{padding:28px 16px 64px;gap:22px}
+  .card{padding:18px 16px}
+  .ph h1{font-size:40px}
+  .dhead h2{font-size:28px!important}
+  .stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;gap:4px}
+  .stages li{flex-direction:column;gap:3px;padding:6px 2px;font-size:12.5px;text-align:center;border-radius:8px}
+  .nacts .btn{flex:1 1 auto}
+}
+.ord{font:600 15px/1 var(--serif);color:var(--quiet);width:2.2em}
+.plansum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.plansum .sp{flex:1 1 auto}
+.pitog{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:8px;background:var(--raise);border:1px solid var(--rule);cursor:pointer}
+.pitog input{margin-top:4px}
+.pitog em{display:block;font-style:normal;font-size:14px;color:var(--quiet)}
+.pitog:has(input:checked){border-color:var(--brand-ink);background:var(--turn)}
+.ordh{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.ordh b{font:600 18px/1.2 var(--serif)}
+.planlist li{grid-template-columns:auto minmax(0,1fr) auto!important;align-items:center}
+.planlist .mono small{display:block;font:13px/1.4 var(--sans);color:var(--quiet)}
+.planlist .mv{display:flex;gap:4px}
+.planlist .mv .btn{min-width:36px;min-height:36px;padding:0}
+.edgrid{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px;align-items:start}
+.etree,.etree ul{list-style:none;margin:0;padding:0}
+.etree ul{padding-left:14px;border-left:1px dashed var(--rule);margin-left:8px}
+.edir{display:flex;gap:6px;align-items:center;padding:6px 0 2px;font-weight:600}
+.efile{appearance:none;border:0;background:transparent;width:100%;text-align:left;display:flex;gap:6px;align-items:center;padding:5px 8px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.efile:hover{background:var(--bg)}
+.efile.on{background:var(--turn);box-shadow:inset 3px 0 0 var(--brand-ink)}
+.efile .pill{margin-left:auto}
+.upl{margin-top:16px;padding-top:14px;border-top:1px solid var(--rule);display:flex;flex-direction:column;gap:8px}
+.upl input[type=file]{font-size:14px;max-width:100%}
+.ed{display:flex;flex-direction:column;gap:12px}
+.edhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.edhead h2{font:600 15px/1.3 var(--mono)!important;margin:0!important;overflow-wrap:anywhere}
+.code{margin:0;max-height:420px;overflow:auto;font:13.5px/1.6 var(--mono);padding:10px 0;border-radius:8px;background:var(--raise);white-space:pre}
+.code .dl{display:block;padding:0 14px}
+.code:not(.diff){padding:10px 14px}
+.dhd{font:600 16px/1.3 var(--serif)}
+.ed textarea{width:100%;min-height:340px;resize:vertical;font:14px/1.6 var(--mono);padding:12px 14px;border:1px solid var(--ink2);border-radius:8px;background:var(--raise);color:var(--ink);tab-size:2}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.opts.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chgl{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.chgl li{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card .field{margin-top:4px}
+input[type=text]{border-radius:8px;border:1px solid var(--ink2);background:var(--raise);min-height:44px;font-size:16px;padding:8px 12px;width:min(560px,100%)}
+.btn.proto{border-style:dashed;color:var(--wait);border-color:var(--wait)}
+.side .nl .n.q{background:var(--wait)}
+.card .frow{align-items:flex-start}
+@media (max-width:900px){.edgrid{grid-template-columns:minmax(0,1fr)}.opts.two{grid-template-columns:minmax(0,1fr)}}
+.etree .ic,.edir .ic{width:17px;height:17px;flex:none}
+.btn.pick{display:inline-flex;align-items:center;cursor:pointer;align-self:flex-start}
+.vh:focus-visible + .btn.pick{outline:2px solid var(--brand-ink);outline-offset:2px}
+.upl .frow .field{flex:1 1 160px}
+.impact{background:var(--raise);border-radius:8px;padding:12px 14px;margin-bottom:8px}
+.impact b{font:600 16px/1.3 var(--serif)}
+.impact ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.impact li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14.5px}
+.impact li .mono{min-width:3em;font-weight:600}
+.errline{font-size:14px;color:var(--no);font-weight:600}
+.srcl{font-size:14px;color:var(--ink2);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.dl.a{background:var(--ok-soft);color:var(--ok)}.dl.d{background:var(--no-soft);color:var(--no)}
+.checks li.w i{background:var(--wait)}
+.btn.ghost{border-color:var(--rule);color:var(--ink2)}
+.objt .rowacts{flex-wrap:nowrap}
+.btn.rb{margin-top:6px;align-self:flex-start;border-color:var(--brand-ink);color:var(--brand-ink)}
+.rbpair{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center}
+.rbpair>div:not(.ar){background:var(--card);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.rbpair .to{background:var(--turn)!important}
+.rbpair b{font-size:22px}.rbpair .ar{font-size:24px;color:var(--quiet)}
+.cbody details summary{cursor:pointer;font-weight:600;padding:6px 0}
+@media (max-width:600px){.rbpair{grid-template-columns:1fr}.rbpair .ar{display:none}}
+.pitog.warn{border-color:var(--wait);background:var(--wait-soft)}
+.btn.rb.x{border-color:var(--no);color:var(--no)}
+.cands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cand{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:8px;border:1px solid var(--rule);background:var(--card);cursor:pointer}
+.cand.on{border-color:var(--brand-ink);box-shadow:inset 0 0 0 1px var(--brand-ink);background:var(--turn)}
+.cand.dis{cursor:default;background:var(--no-soft);border-color:transparent}
+.cand .cbx{color:var(--no);margin-top:2px}
+.cmain{display:flex;flex-direction:column;gap:2px;min-width:0}.cmain .mono{font-size:18px}.cmain em{font-style:normal;font-size:13.5px;color:var(--quiet)}
+.cfoot .why{margin-right:auto;align-self:center}
+#rb-reason{width:100%}
+@media (max-width:700px){.cands{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top"><span class="logo" aria-hidden="true"></span><b>Auto DDL</b><span class="sop" id="hdr-sop">SOP 內建版</span><span class="pill na" style="margin-left:4px">原型</span><span class="who" id="who"></span></header>
+<div class="shell" id="shell">
+  <nav class="side" id="side" aria-label="主選單"></nav>
+  <main class="main" id="main"></main>
+</div>
+<div id="layer"></div>
+<script>
+(function(){
+'use strict';
+const VERSION = 11;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+const $ = id => document.getElementById(id);
+const ok = (m, x) => Object.assign({ok:true, msg:m}, x || {}), no = m => ({ok:false, msg:m});
+
+/* ================= 物件內容：用名稱與幾個特性產生原始碼，雜湊由原始碼算出 ================= */
+function src(c){
+  if (c.indexOf('RAW|') === 0){ const v = DB[c]; return (v !== undefined ? v : (((S && S.blobs) || {})[c.slice(4)] || '')).split('\n'); }
+  const p = c.split('|'), kind = p[0], name = p[1], f = (p[2] || '').split(',').filter(Boolean), has = x => f.indexOf(x) >= 0, L = [];
+  if (kind === 'NONE') return ['-- 說明：這次異動的備註'];
+  if (kind === 'TABLE'){
+    L.push('CREATE TABLE ' + name + ' (', '  ID        NUMBER        NOT NULL,', '  FAB       VARCHAR2(10)  NOT NULL,');
+    if (has('fee')) L.push('  FEE       NUMBER(10,2),');
+    if (has('cols')) L.push('  NOTE      VARCHAR2(200),');
+    L.push('  UPDATE_TM DATE          DEFAULT SYSDATE,', '  CONSTRAINT PK_' + name + ' PRIMARY KEY (ID)', ');');
+    if (has('idx')) L.push('CREATE INDEX IX_' + name + '_FAB ON ' + name + ' (FAB);');
+    return L;
+  }
+  if (kind === 'VIEW'){
+    L.push('CREATE OR REPLACE VIEW ' + name + ' AS', '  SELECT ORDER_ID, FAB, SUM(AMOUNT) AS AMOUNT');
+    if (has('rush')) L.push('       , SUM(RUSH_FEE) AS RUSH_FEE');
+    L.push('    FROM T_ORDER', '   GROUP BY ORDER_ID, FAB;');
+    return L;
+  }
+  const fn = kind === 'FUNCTION';
+  L.push('CREATE OR REPLACE ' + kind + ' ' + name + (fn ? '(p_id IN NUMBER) RETURN NUMBER IS' : '(p_id IN NUMBER) IS'), '  v_rate NUMBER := 0;', '  v_fee  NUMBER := 0;', 'BEGIN');
+  L.push('  IF order_qty(p_id) >= 100 THEN', '    v_rate := v_rate + 0.05;', '  END IF;');
+  if (has('vip')) L.push("  IF cust_level(p_id) = 'VIP' THEN", '    v_rate := v_rate + 0.03;', '  END IF;');
+  if (has('rush') || has('rush15')) L.push("  IF is_rush(p_id) = 'Y' THEN", '    v_fee := ' + (has('rush15') ? '0.15' : '0.10') + ';', '  END IF;');
+  if (has('f99')) L.push('  -- F99 專用：夜班加成', '  v_rate := v_rate + fab99_night(p_id);');
+  if (has('f12')) L.push('  -- F12 專用：量測站扣除', '  v_rate := v_rate - fab12_metro(p_id);');
+  if (has('f77')) L.push('  -- F77 專用：報價有效期', '  check_quote_valid(p_id);');
+  if (has('hot')) L.push('  -- 線上直接修改：臨時調整', '  v_rate := v_rate + 0.01;');
+  L.push(fn ? '  RETURN subtotal(p_id) * (1 - v_rate) * (1 + v_fee);' : '  set_amount(p_id, subtotal(p_id) * (1 - v_rate) * (1 + v_fee));', 'END;');
+  return L;
+}
+function fnv(s){ let h = 0x811c9dc5; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return ('0000000' + (h >>> 0).toString(16)).slice(-8).slice(0, 7); }
+const HC = {};
+const hashOf = c => c ? (HC[c] || (HC[c] = fnv(src(c).join('\n')))) : '—';
+const kindOfContent = c => { const m = /CREATE\s+(?:OR\s+REPLACE\s+)?(PROCEDURE|VIEW|FUNCTION|TABLE|PACKAGE)/i.exec(src(c).join('\n')); return m ? m[1].toUpperCase() : ''; };
+const KNAME = {PROCEDURE:'Procedure', VIEW:'View', FUNCTION:'Function', TABLE:'Table'};
+const withF = (c, f) => { const p = c.split('|'), a = (p[2] || '').split(',').filter(Boolean); if (a.indexOf(f) < 0) a.push(f); return p[0] + '|' + p[1] + '|' + a.sort().join(','); };
+const K = (kind, name, f) => kind + '|' + name + '|' + (f || []).slice().sort().join(',');
+
+/* ================= 虛擬資料 ================= */
+/* ================= 資料：全部來自 data.js（window.AUTODDL_DATA），替換成公司內部資料即可 ================= */
+const D = window.AUTODDL_DATA;
+if (!D){ document.body.innerHTML = '<p style="padding:24px;font:16px/1.6 sans-serif">找不到資料檔 <b>data.js</b>。請確認 data.js 和 index.html 放在同一個資料夾。</p>'; throw new Error('AUTODDL_DATA missing'); }
+/* 內容以完整文字保存；相同文字共用同一個 key，平台用 key 是否相同判斷內容是否一致 */
+const DB = {}, TXT = new Map(); let DN = 0;
+const intern = t => { if (t === null || t === undefined) return null; t = String(t).replace(/\r\n/g, '\n').replace(/\s+$/, ''); if (TXT.has(t)) return TXT.get(t); const k = 'RAW|d' + (++DN); TXT.set(t, k); DB[k] = t; return k; };
+const T0 = Date.parse(D.today + 'T00:00:00Z');
+const dayOf = s => Math.round((Date.parse(String(s).slice(0, 10) + 'T00:00:00Z') - T0) / 864e5);
+const SYS = {};
+Object.keys(D.systems || {}).forEach(c => { const s = D.systems[c]; SYS[c] = {name:s.name || c, fabs:(s.fabs || []).slice(), tags:{}};
+  Object.keys(s.tags || {}).forEach(t => { SYS[c].tags[t] = {}; Object.keys(s.tags[t]).forEach(p => { SYS[c].tags[t][p] = intern(s.tags[t][p]); }); }); });
+const CP = {};
+Object.keys(D.changeTickets || {}).forEach(c => { CP[c] = D.changeTickets[c].map(x => ({id:x.id, fab:x.fab, day:dayOf(x.date)})); });
+const GRANT = Object.assign({read:'APP_READ_ROLE', write:'APP_WRITE_ROLE'}, D.grants || {});
+/* 資料檢查：有問題時在畫面上方列出，方便替換資料時除錯 */
+function validateData(){
+  const err = [], fabs = c => (SYS[c] ? SYS[c].fabs : []);
+  if (!D.today || isNaN(T0)) err.push('today 必須是 YYYY-MM-DD');
+  if (!Object.keys(SYS).length) err.push('systems 至少要有一個 CID');
+  (D.orders || []).forEach(o => {
+    const w = '單號 ' + o.id + '：';
+    if (!SYS[o.cid]) { err.push(w + '找不到 CID ' + o.cid); return; }
+    if (fabs(o.cid).indexOf(o.fab) < 0) err.push(w + o.cid + ' 沒有廠區 ' + o.fab);
+    if (!SYS[o.cid].tags[o.tag] && o.purpose !== 'rollback') err.push(w + o.cid + ' 沒有 Tag ' + o.tag);
+    (o.objects || []).forEach(x => { if (x.content === undefined && !(SYS[o.cid].tags[o.tag] || {})[x.path]) err.push(w + 'Tag ' + o.tag + ' 裡沒有檔案 ' + x.path + '（或在物件上直接提供 content）'); });
+  });
+  Object.keys(D.changeTickets || {}).forEach(c => { if (!SYS[c]) err.push('changeTickets 的 ' + c + ' 不在 systems 裡'); });
+  return err;
+}
+const DATA_ERRORS = validateData();
+const WD = ['日', '一', '二', '三', '四', '五', '六'];
+function dl(d, full){ const t = new Date(T0 + d * 864e5); const m = t.getUTCMonth() + 1, dd = t.getUTCDate(); return (full ? t.getUTCFullYear() + '/' : '') + m + '/' + (dd < 10 ? '0' : '') + dd + (full ? '' : '（' + WD[t.getUTCDay()] + '）'); }
+const objName = path => path.split('/').pop().replace(/\.[^.]+$/, '');
+const ROLE = Object.assign({eng:'工程師', mgr:'主管'}, D.roles || {});
+
+function initState(){
+  const m3 = (o, f) => { const r = {}; Object.keys(o || {}).forEach(k => { r[k] = f(o[k]); }); return r; };
+  const L = m3(D.live, fabs => m3(fabs, objs => m3(objs, intern)));
+  const R = m3(D.records, fabs => m3(fabs, objs => m3(objs, r => ({key:intern(r.content), tag:r.tag || '', order:String(r.order || ''),
+    prev:r.prev ? {key:intern(r.prev.content), tag:r.prev.tag || '', order:String(r.prev.order || ''), outside:!!r.prev.outside, recTag:r.prev.recordTag || ''} : null}))));
+  Object.keys(SYS).forEach(c => { L[c] = L[c] || {}; R[c] = R[c] || {}; SYS[c].fabs.forEach(f => { L[c][f] = L[c][f] || {}; R[c][f] = R[c][f] || {}; }); });
+  const orders = (D.orders || []).filter(o => SYS[o.cid]).map(o => {
+    const files = SYS[o.cid].tags[o.tag] || {};
+    return {id:String(o.id), day:dayOf(o.date), type:o.type || 'Major', purpose:o.purpose || 'keep', cid:o.cid, fab:o.fab, tag:o.tag, cp:o.cp || '', sign:o.sign || '待簽核', closed:!!o.closed, src:null, dkeep:false,
+      objs:(o.objects || []).map(x => { const nk = x.content !== undefined ? intern(x.content) : files[x.path];
+        return {path:x.path, obj:objName(x.path), kind:KNAME[kindOfContent(nk)] || '', newKey:nk, prepared:intern(x.before), st:x.status || 'Wait', baseline:x.backup === null || x.backup === undefined ? null : intern(x.backup), runs:x.runs || 0, hold:false, blk:null, note:x.note || ''}; }),
+      log:(o.log || []).map(l => [dayOf(l.date), l.who, l.text])};
+  });
+  const ids = orders.map(o => parseInt(o.id, 10)).filter(n => !isNaN(n)), first = Object.keys(SYS)[0] || '', ff = first ? (SYS[first].fabs[0] || '') : '';
+  const open = orders.filter(o => !o.closed && o.sign !== '已退單')[0];
+  return {v:VERSION, day:0, seq:ids.length ? Math.max.apply(null, ids) : 9000, live:L, rec:R, orders:orders, role:'eng', page:'list', flt:'mine', sel:open ? open.id : (orders[0] ? orders[0].id : ''), next:'Success', marks:false, tools:false, xtags:{}, blobs:{}, bseq:0, mrs:[], mseq:40, ed:null, mrule:'warn', modal:null, toast:null,
+    form:{type:'Major', cid:'', fab:'', cp:'', purpose:'keep', tag:'', files:[]}, vcid:first, tcid:first, tfab:ff, tobj:first && ff ? (Object.keys(L[first][ff] || {})[0] || '') : ''};
+}
+let S = null;
+const order = id => S.orders.filter(o => o.id === id)[0] || null;
+const liveOf = (cid, fab, obj) => (S.live[cid] && S.live[cid][fab] && S.live[cid][fab][obj]) || null;
+const setLive = (cid, fab, obj, k) => { S.live[cid][fab] = S.live[cid][fab] || {}; S.live[cid][fab][obj] = k; };
+const recOf = (cid, fab, obj) => (S.rec[cid] && S.rec[cid][fab] && S.rec[cid][fab][obj]) || null;
+function log(o, who, text){ o.log.push([S.day, who, text]); }
+const hx = k => '[[' + hashOf(k) + ']]';
+
+/* 哪一張未結案的單正在使用這個物件（已部署、還沒還原或結案） */
+function holder(cid, fab, obj, except){
+  return S.orders.filter(o => !o.closed && o.sign !== '已退單' && o.id !== except && o.cid === cid && o.fab === fab && o.objs.some(x => x.obj === obj && x.baseline !== null && x.st !== 'Restored'))[0] || null;
+}
+/* 平台預期線上應該是什麼：有單在用就是那張單部署的內容，否則是版本紀錄 */
+function expected(cid, fab, obj){
+  const h = holder(cid, fab, obj, null);
+  if (h){ const x = h.objs.filter(y => y.obj === obj)[0]; return x.st === 'Success' ? x.newKey : x.baseline; }
+  const r = recOf(cid, fab, obj);
+  return r ? r.key : null;
+}
+const drifted = (cid, fab, obj) => { const L = liveOf(cid, fab, obj), e = expected(cid, fab, obj); return L !== null && e !== null && L !== e; };
+
+/* ================= 開單 ================= */
+const ENTRY_KINDS = {Major:['PROCEDURE', 'VIEW', 'FUNCTION'], Minor:['TABLE']};
+function filesFor(f){
+  if (!f.cid || !f.fab || !f.tag) return [];
+  const root = f.type === 'Major' ? 'MAJOR/' : 'MINOR/', files = tagsOf(f.cid)[f.tag];
+  return Object.keys(files).filter(p => p.indexOf(root) === 0 && (p.indexOf(root + 'ALL/') === 0 || p.indexOf(root + f.fab + '/') === 0) && ENTRY_KINDS[f.type].indexOf(kindOfContent(files[p])) >= 0);
+}
+/* 開單時對每個檔案做的檢查，回傳 [等級, 說明]：0 不能選、1 正常、2 提醒 */
+function fileCheck(f, path){
+  const k = tagsOf(f.cid)[f.tag][path], obj = objName(path), L = liveOf(f.cid, f.fab, obj);
+  if (L === k) return [0, '和 ' + f.fab + ' 線上相同，不需要部署'];
+  const h = holder(f.cid, f.fab, obj, null);
+  if (h) return [2, '單號 ' + h.id + ' 正在使用這個物件，執行時會擋下'];
+  if (drifted(f.cid, f.fab, obj)) return [2, f.fab + ' 線上內容不是 Auto DDL 最後部署的版本，簽核時主管會看到'];
+  if (L === null) return [1, f.fab + ' 還沒有這個物件，會新建'];
+  return [1, '和 ' + f.fab + ' 線上有差異'];
+}
+function createOrder(){
+  const f = S.form;
+  if (S.role !== 'eng') return no('開單由工程師操作');
+  if (!f.cid || !f.fab || !f.cp || !f.purpose || !f.tag) return no('請依序完成 CID、廠區、Change Platform 單、目的和 Tag');
+  if (S.mrule === 'block' && f.tag[0] === 'D' && f.purpose === 'keep') return no('正式上線只能用 M 開頭的 Tag');
+  if (!f.files.length) return no('請至少勾選一個檔案');
+  const names = f.files.map(objName), dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
+  if (dup) return no(dup + ' 同時選了 ALL 和 ' + f.fab + ' 兩份，同一個物件只能選一份');
+  const bad = f.files.filter(p => fileCheck(f, p)[0] === 0)[0];
+  if (bad) return no(objName(bad) + ' 和線上相同，不需要部署');
+  const id = String(++S.seq), files = tagsOf(f.cid)[f.tag];
+  const o = {id:id, day:S.day, type:f.type, purpose:f.purpose, cid:f.cid, fab:f.fab, tag:f.tag, cp:f.cp, sign:'待簽核', closed:false, log:[],
+    objs:f.files.map(p => ({path:p, obj:objName(p), kind:KNAME[kindOfContent(files[p])], newKey:files[p], prepared:liveOf(f.cid, f.fab, objName(p)), st:'Wait', baseline:null, runs:0, hold:false, blk:null, note:''}))};
+  const src0 = (S.mrs || []).filter(m => m.st === 'merged' && m.cid === f.cid && m.tag === f.tag)[0];
+  o.src = src0 ? {id:src0.id, by:src0.by, rev:src0.rev, urg:src0.urg, msg:src0.msg, revert:Object.values(src0.revert || {})} : null;
+  o.dkeep = f.tag[0] === 'D' && f.purpose === 'keep';
+  log(o, 'eng', '開單：' + o.type + '，' + PN(o.purpose) + '，' + o.cid + ' · ' + o.fab + ' · Tag ' + o.tag + ' · ' + o.cp);
+  log(o, 'sys', '讀取 ' + o.fab + ' 線上內容並比對：' + o.objs.length + ' 個物件有差異' + (o.objs.some(x => drifted(o.cid, o.fab, x.obj)) ? '；有物件的線上內容不是最後部署的版本' : ''));
+  log(o, 'sys', o.src ? 'Tag ' + o.tag + ' 來自 Auto DDL MR !' + o.src.id + '：' + o.src.msg + '（' + o.src.by + ' 修改，' + o.src.rev + ' 審核）' : 'Tag ' + o.tag + ' 是在 GitLab 建立的');
+  if (o.dkeep) log(o, 'sys', '正式上線使用 develop Tag ' + o.tag + '（緩衝期允許，主管簽核時會看到）');
+  S.orders.unshift(o); S.sel = id;
+  return ok('已開立 Auto DDL 單 ' + id + '，等待主管簽核');
+}
+
+/* ================= 單的操作 ================= */
+const cpOf = o => (CP[o.cid] || []).filter(c => c.id === o.cp)[0] || {day:o.day};
+function runChecks(o, x){
+  const L = liveOf(o.cid, o.fab, x.obj), h = holder(o.cid, o.fab, x.obj, o.id), cp = cpOf(o);
+  const pre = x.baseline === null ? x.prepared : (x.st === 'Success' ? x.newKey : x.baseline);
+  return [
+    [o.sign === '已簽核' ? 1 : 0, o.sign === '已簽核' ? '主管已簽核' : '主管還沒簽核'],
+    [cp.day === S.day ? 1 : 0, cp.day === S.day ? o.cp + ' 的執行日是今天' : o.cp + ' 的執行日是 ' + dl(cp.day) + '，今天是 ' + dl(S.day)],
+    [L === pre ? 1 : 0, L === pre ? o.fab + ' 線上內容和開單時比對的相同 ' + hx(L) : o.fab + ' 線上內容 ' + hx(L) + ' 和開單時比對的 ' + hx(pre) + ' 不同'],
+    [h ? 0 : 1, h ? '單號 ' + h.id + ' 正在使用 ' + x.obj : '沒有其他單正在使用 ' + x.obj]
+  ];
+}
+function runObj(o, i){
+  if (S.role !== 'eng') return no('Run 由工程師操作');
+  const x = o.objs[i];
+  if (o.closed || o.sign === '已退單' || !x || x.st === 'Success') return no('這個物件現在不能執行');
+  const ck = runChecks(o, x);
+  if (!ck.every(c => c[0] === 1)){ x.blk = ck; log(o, 'sys', x.obj + ' 就緒檢查擋下：' + ck.filter(c => !c[0]).map(c => c[1]).join('；')); return no(x.obj + ' 被就緒檢查擋下，沒有任何變更'); }
+  x.blk = null;
+  if (x.baseline === null){ x.baseline = liveOf(o.cid, o.fab, x.obj); log(o, 'sys', x.obj + ' 就緒檢查通過，擷取還原基準 ' + hx(x.baseline)); }
+  x.runs++;
+  if (S.next === 'Success'){
+    setLive(o.cid, o.fab, x.obj, x.newKey); x.st = 'Success'; x.note = '';
+    log(o, 'eng', 'Run ' + x.obj + '：Success，線上內容 ' + hx(x.newKey));
+    return ok(x.obj + ' 執行成功');
+  }
+  x.st = 'Fail';
+  if (o.type === 'Major'){ setLive(o.cid, o.fab, x.obj, x.baseline); x.note = '已自動還原到基準'; log(o, 'eng', 'Run ' + x.obj + '：Fail'); log(o, 'sys', x.obj + ' 物件 INVALID，立即用基準 ' + hx(x.baseline) + ' 自動還原'); }
+  else { x.note = ''; log(o, 'eng', 'Run ' + x.obj + '：Fail（DBA API 回傳錯誤）'); }
+  return no(x.obj + ' 執行失敗' + (o.type === 'Major' ? '，已自動還原到基準' : '') + '；修正後可以再按 Run');
+}
+function restoreObj(o, i){
+  if (S.role !== 'eng') return no('還原由工程師操作');
+  const x = o.objs[i];
+  if (o.type !== 'Major' || x.st !== 'Success' || o.closed) return no('這個物件現在不能還原');
+  if (liveOf(o.cid, o.fab, x.obj) !== x.newKey){
+    x.hold = true; log(o, 'sys', x.obj + ' 還原前核對擋下：' + o.fab + ' 線上內容 ' + hx(liveOf(o.cid, o.fab, x.obj)) + ' 不是這張單部署的 ' + hx(x.newKey) + '，送主管決定');
+    return no('線上內容被改過，平台沒有直接覆蓋，已送主管決定');
+  }
+  doRestore(o, x);
+  return ok(x.obj + ' 已還原到基準');
+}
+function doRestore(o, x){ setLive(o.cid, o.fab, x.obj, x.baseline); x.st = 'Restored'; x.hold = false; log(o, 'sys', x.obj + ' 還原：平台帶入這張單的基準 ' + hx(x.baseline) + '，線上內容等於基準'); }
+function forceRestore(o, i){
+  if (S.role !== 'mgr') return no('需要主管決定');
+  const x = o.objs[i];
+  if (!x.hold) return no('這個物件不需要決定');
+  log(o, 'mgr', '同意 ' + x.obj + ' 仍然還原到基準');
+  doRestore(o, x);
+  return ok(x.obj + ' 已還原到基準');
+}
+function recompare(o, i){
+  if (S.role !== 'eng') return no('需要工程師身分');
+  const x = o.objs[i];
+  if (x.baseline !== null) return no('這個物件已經執行過，不能重新比對');
+  x.prepared = liveOf(o.cid, o.fab, x.obj); x.blk = null;
+  if (o.sign === '已簽核') o.sign = '待簽核';
+  log(o, 'eng', '以 ' + o.fab + ' 目前的線上內容 ' + hx(x.prepared) + ' 重新比對 ' + x.obj + '，差異改變，送主管重新簽核');
+  return ok('已重新比對，等待主管重新簽核');
+}
+function signOrder(o, pass){
+  if (S.role !== 'mgr') return no('簽核和退單由主管操作');
+  if (o.sign !== '待簽核') return no('這張單不是待簽核');
+  o.sign = pass ? '已簽核' : '已退單';
+  log(o, 'mgr', pass ? '簽核' : '退單');
+  return ok('單號 ' + o.id + (pass ? ' 已簽核' : ' 已退單，需要重新開立 Auto DDL 單'));
+}
+function closeCheck(o){
+  if (o.closed) return '已結案';
+  if (o.sign === '已退單') return '已退單';
+  if (o.objs.some(x => x.hold)) return '有物件的還原在等主管決定';
+  if (isKeep(o)){
+    if (o.sign !== '已簽核') return '還沒簽核';
+    const n = o.objs.filter(x => x.st !== 'Success').length;
+    return n ? '還有 ' + n + ' 個物件沒有 Success' : '';
+  }
+  const n = o.objs.filter(x => x.st === 'Success').length;
+  return n ? '測試後還原：還有 ' + n + ' 個物件沒有還原' : '';
+}
+function closeOrder(o){
+  if (S.role !== 'eng') return no('結案由工程師操作');
+  const why = closeCheck(o);
+  if (why) return no('不能結案：' + why);
+  o.closed = true;
+  if (isKeep(o)) o.objs.forEach(x => { S.rec[o.cid][o.fab] = S.rec[o.cid][o.fab] || {}; const old = S.rec[o.cid][o.fab][x.obj], bk = x.baseline !== null ? x.baseline : x.prepared, same = old && old.key === bk; S.rec[o.cid][o.fab][x.obj] = {key:x.newKey, tag:o.tag, order:o.id, prev:bk ? {key:bk, tag:same ? old.tag : '', order:o.id, outside:!same, recTag:old ? old.tag : ''} : null}; });
+  log(o, 'sys', '結案：' + (isKeep(o) ? '更新 ' + o.fab + ' 的版本紀錄為 Tag ' + o.tag + '，' : '線上已回到基準，版本紀錄不變，') + '回寫 ' + o.cp);
+  return ok('單號 ' + o.id + ' 已結案');
+}
+
+/* ================= 畫面 ================= */
+const PL = p => p.tag ? 'Tag ' + p.tag : '流程外版本（沒有 Tag）';
+const PN = p => ({keep:'正式上線', restore:'測試後還原', rollback:'退版'})[p] || p;
+const isKeep = o => o.purpose !== 'restore';
+const signPill = o => o.closed ? '<span class="pill na">已結案</span>' : '<span class="pill ' + (o.sign === '已簽核' ? 'ok' : (o.sign === '已退單' ? 'no' : 'wait')) + '">' + o.sign + '</span>';
+const sop = t => '<span class="sop">SOP：' + esc(t) + '</span>';
+const chipH = k => '<span class="mono" title="內容雜湊">' + hashOf(k) + '</span>';
+const rich = s => esc(s).replace(/\[\[([0-9a-f]{7}|—)\]\]/g, (m, h) => '<span class="mono">' + h + '</span>');
+const ckList = ck => '<ul class="checks">' + ck.map(c => '<li class="' + (c[0] === 1 ? '' : (c[0] === 2 ? 'w' : (c[0] === 3 ? 'n' : 'x'))) + '"><i aria-hidden="true">' + (c[0] === 1 ? '✓' : (c[0] === 2 ? '!' : (c[0] === 3 ? '…' : '✕'))) + '</i><span>' + rich(c[1]) + '</span></li>').join('') + '</ul>';
+const succ = o => o.objs.filter(x => x.st === 'Success').length;
+const ICON = {
+  sign:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l4 4L19 6"/></svg>',
+  reject:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
+  log:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>'
+};
+const FOLDER = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const FILEI = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+
+function sideHtml(){
+  const n = myTodo().length, cur = k => S.page === k ? ' aria-current="page"' : '';
+  return '<button class="nl" type="button" data-do="page" data-arg="list"' + cur('list') + '>Order List' + (n ? '<span class="n" aria-label="輪到你 ' + n + ' 件">' + n + '</span>' : '') + '</button>' +
+    '<button class="nl" type="button" data-do="page" data-arg="files"' + cur('files') + '>檔案與 MR' + ((S.mrs || []).filter(m => m.st === 'review' || (m.st === 'rejected' && S.role === 'eng')).length ? '<span class="n q">' + S.mrs.filter(m => m.st === 'review' || (m.st === 'rejected' && S.role === 'eng')).length + '</span>' : '') + '</button>' +
+    '<button class="nl" type="button" data-do="page" data-arg="ver"' + cur('ver') + '>版本現況</button><span class="sp"></span>' +
+    '<button class="na2" type="button" data-do="page" data-arg="major"' + cur('major') + '>＋ Proc/View 開單</button>' +
+    '<button class="na2" type="button" data-do="page" data-arg="minor"' + cur('minor') + '>＋ Table 開單</button>';
+}
+
+/* ---------- 每張單的「計畫」：每個物件要做什麼（新增／修改）、差幾行 ---------- */
+function planOf(x){
+  const before = x.prepared ? src(x.prepared) : [], d = diffLines(before, src(x.newKey));
+  return {action:x.prepared ? '修改' : '新增', add:d.filter(z => z[0] === '+').length, del:d.filter(z => z[0] === '-').length};
+}
+function planSummary(o){
+  const p = o.objs.map(planOf), add = p.filter(z => z.action === '新增').length;
+  return o.objs.length + ' 個物件：' + (add ? add + ' 個新增、' : '') + (o.objs.length - add) + ' 個修改，共 +' + p.reduce((s, z) => s + z.add, 0) + ' −' + p.reduce((s, z) => s + z.del, 0) + ' 行';
+}
+
+/* ---------- 下一步：每張單在同一個位置，只給目前身分該做的一件事 ---------- */
+function nextOf(o){
+  const me = S.role, pend = o.objs.filter(x => x.st !== 'Success'), done = o.objs.filter(x => x.st === 'Success');
+  if (o.closed) return {who:'', text:'這張單已結案。', acts:[]};
+  if (o.sign === '已退單') return {who:'eng', text:'這張單已退單。要修改內容，請重新開立 Auto DDL 單。', acts:me === 'eng' ? [['page', o.type === 'Major' ? 'major' : 'minor', '重新開單', 'go']] : []};
+  if (o.sign === '待簽核') return {who:'mgr', text:me === 'mgr' ? (o.purpose === 'rollback' ? (o.exc ? '這是例外退版：' + o.fab + ' 線上有流程外修改，工程師選擇退回 Tag ' + o.tag + '。原因：' + o.exc.reason + '。流程外內容已存檔。' : '這是退版單：退回單號 ' + o.objs[0].obj + ' 上次部署前自動備份的版本，不審內容，確認要退版後簽核。') : '請看下方每個物件的差異與檢查，再簽核或退單。') + (o.dkeep ? '注意：這張正式上線用的是 develop Tag ' + o.tag + '。' : '') + (o.src && o.src.urg ? '這個 Tag 來自緊急修正。' : '') : '等待主管簽核。簽核後才能執行。',
+    acts:me === 'mgr' ? [['sign', 'ok', '簽核', 'go'], ['sign', 'no', '退單', '']] : []};
+  const held = o.objs.filter(x => x.hold);
+  if (held.length) return {who:'mgr', text:me === 'mgr' ? held.map(x => x.obj).join('、') + ' 在還原前發現線上內容被改過，請決定是否仍然還原到基準。' : '有物件的還原在等主管決定。',
+    acts:me === 'mgr' ? held.map(x => ['force', String(o.objs.indexOf(x)), '仍然還原 ' + x.obj, 'warn']) : []};
+  if (me !== 'eng') return {who:'eng', text:'接下來由工程師處理，你不需要動作。', acts:[]};
+  if (!closeCheck(o) && (done.length || o.objs.some(x => x.runs))) return {who:'eng', text:isKeep(o) ? '全部物件都 Success，可以結案。結案會更新版本紀錄並回寫 ' + o.cp + '。' : '已經回到基準，可以結案。', acts:[['close', '', '結案', 'go']]};
+  const ix = x => o.objs.indexOf(x), lab = x => '#' + (ix(x) + 1) + ' ' + x.obj;
+  if (o.purpose === 'restore' && done.length && !pend.some(x => x.st === 'Wait')){
+    const last = done[done.length - 1], acts = [['restore', String(ix(last)), '還原 ' + lab(last), 'go']];
+    if (done.length > 1) acts.push(['restoreAll', '', '依序還原全部（' + done.length + ' 個）', '']);
+    return {who:'eng', text:'測試完成後逐個還原，建議從最後執行的物件往回還原。還原內容由平台帶入基準，不用選 Tag。', acts:acts};
+  }
+  const nx = pend[0], acts = [['run', String(ix(nx)), (nx.st === 'Fail' ? '重新執行 ' : '執行 ') + lab(nx), 'go']];
+  if (pend.length > 1) acts.push(['confirmRun', '', '依序執行剩下 ' + pend.length + ' 個', '']);
+  if (o.purpose === 'restore' && done.length) acts.push(['restoreAll', '', '全部還原（' + done.length + ' 個）', '']);
+  return {who:'eng', text:'照開單時排的順序，下一個是 ' + lab(nx) + '。也可以在下方表格直接執行任一個物件，順序由你決定。', acts:acts};
+}
+function myTodo(){
+  const out = [];
+  S.orders.forEach(o => { const n = nextOf(o); if (n.acts.length && n.who === S.role) out.push([o, n]); });
+  return out;
+}
+
+function homeHtml(){
+  const td = myTodo(), open = S.orders.filter(o => !o.closed && o.sign !== '已退單');
+  const k = [['me', td.length, '輪到你處理', 'mine'], ['', open.filter(o => o.sign === '待簽核').length, '等主管簽核', 'open'], ['', open.filter(o => o.sign === '已簽核').length, '已簽核、執行中', 'open'], ['', S.orders.filter(o => o.closed).length, '已結案', 'closed']];
+  let h = '<div class="ph"><h1>' + (td.length ? '你有 ' + td.length + ' 張單要處理' : '目前沒有要你處理的單') + '</h1><p class="sub">不論資歷，每個人都從這裡開始：點開單子，照「下一步」做。</p>' +
+    '<div class="kpis">' + k.map(x => '<button class="kpi ' + x[0] + '" type="button" data-do="flt" data-arg="' + x[3] + '"><b>' + x[1] + '</b><span>' + x[2] + '</span></button>').join('') + '</div></div><section class="card"><h2>輪到你</h2>';
+  if (!td.length) h += '<p class="empty">目前沒有需要你處理的單。</p>';
+  else {
+    h += '<div class="tbl"><table><thead><tr><th>單號</th><th>系統</th><th>廠</th><th>類型</th><th>下一步</th><th></th></tr></thead><tbody>';
+    td.forEach(t => { const o = t[0]; h += '<tr><td class="mono">' + o.id + '</td><td><span class="mono">' + o.cid + '</span> <span class="sub">' + esc(SYS[o.cid].name) + '</span></td><td class="mono">' + o.fab + '</td><td>' + o.type + ' · ' + PN(o.purpose) + '</td><td>' + esc(t[1].acts[0][2]) + '</td><td><button class="btn go" type="button" data-do="openOrder" data-arg="' + o.id + '">開啟</button></td></tr>'; });
+    h += '</tbody></table></div>';
+  }
+  return h + '</section>';
+}
+
+const STAGES = ['開單', '檢查', '簽核', '執行', '結案'];
+function stageOf(o){
+  if (o.closed) return 5;
+  if (o.sign === '已退單') return -2;
+  if (o.sign === '待簽核') return 2;
+  return 3;
+}
+function stageBar(o){
+  const s = stageOf(o);
+  return '<ol class="stages" aria-label="進度">' + STAGES.map((n, i) => {
+    let c = '';
+    if (s === -2) c = i < 2 ? 'done' : (i === 2 ? 'stop' : '');
+    else c = i < s ? 'done' : (i === s ? 'now' : '');
+    return '<li class="' + c + '"' + (c === 'now' ? ' aria-current="step"' : '') + '><b>' + (i + 1) + '</b>' + n + '</li>';
+  }).join('') + '</ol>';
+}
+
+function listHtml(){
+  const F = S.flt || 'mine', Q = (S.q || '').trim().toUpperCase(), mine = myTodo().map(t => t[0].id);
+  const pass = o => (F === 'all' || (F === 'mine' && mine.indexOf(o.id) >= 0) || (F === 'open' && !o.closed && o.sign !== '已退單') || (F === 'closed' && (o.closed || o.sign === '已退單'))) &&
+    (!Q || (o.id + ' ' + o.cid + ' ' + o.fab + ' ' + o.tag + ' ' + SYS[o.cid].name).toUpperCase().indexOf(Q) >= 0);
+  const rows = S.orders.filter(pass);
+  let h = '<section class="card"><div class="lbar"><h2>Order List</h2><div class="chips" role="group" aria-label="篩選">' +
+    [['mine', '輪到我（' + mine.length + '）'], ['open', '進行中'], ['closed', '已結案／退單'], ['all', '全部']].map(c => '<button class="chip" type="button" data-do="flt" data-arg="' + c[0] + '" aria-pressed="' + (F === c[0]) + '">' + c[1] + '</button>').join('') +
+    '</div><input type="search" id="q" data-bind="q" placeholder="單號、CID、Fab、Tag" aria-label="搜尋單號、CID、Fab、Tag" value="' + esc(S.q || '') + '"></div>';
+  if (!rows.length) return h + '<p class="empty">' + (F === 'mine' && !Q ? '目前沒有輪到你處理的單。' : '沒有符合條件的單。') + '</p></section>' + (order(S.sel) ? detailHtml(order(S.sel)) : '');
+  h += '<div class="tbl"><table><thead><tr><th>日期</th><th>單號</th><th>類型</th><th>目的</th><th>CID</th><th>Tag</th><th>Fab</th><th>成功</th></tr></thead><tbody>';
+  rows.forEach(o => {
+    const s = succ(o), n = o.objs.length, st = stageOf(o);
+    h += '<tr class="row' + (o.id === S.sel ? ' sel' : '') + '" data-do="select" data-arg="' + o.id + '"><td class="mono nowrap">' + dl(o.day, true) + '</td><td class="mono"><button class="link mono" type="button" data-do="select" data-arg="' + o.id + '">' + o.id + '</button></td><td>' + o.type + '</td><td class="nowrap">' + PN(o.purpose) +
+      '</td><td class="mono">' + o.cid + '</td><td class="mono">' + o.tag + '</td><td class="mono">' + o.fab + '</td><td class="cnt' + (s === n ? ' done' : '') + '">' + s + '/' + n + (st === -2 ? ' <span class="pill no">已退單</span>' : (st === 5 ? ' <span class="pill na">已結案</span>' : '')) + '</td></tr>';
+  });
+  h += '</tbody></table></div></section>';
+  const o = order(S.sel);
+  return o ? h + detailHtml(o) : h;
+}
+
+function detailHtml(o){
+  const cp = cpOf(o), nx = nextOf(o), mine = nx.who === S.role;
+  let h = '<section class="card detail" id="detail"><div class="dhead"><div><h2 style="margin:0">' + o.type + ' change · 單號 <span class="mono">' + o.id + '</span></h2><p class="sub"><span class="mono">' + o.cid + '</span> ' + esc(SYS[o.cid].name) + ' · <span class="mono">' + o.fab + '</span> · Tag <span class="mono">' + o.tag + '</span> · ' + PN(o.purpose) + ' · <span class="mono">' + o.cp + '</span>（執行日 ' + dl(cp.day) + '）</p>' +
+    '<p class="srcl">' + (o.src ? '來源 <b class="mono">MR !' + o.src.id + '</b> ' + esc(o.src.msg) + ' · ' + esc(o.src.by) + ' 修改 · ' + esc(o.src.rev) + ' 審核' + (o.src.urg ? ' <span class="pill no">緊急修正</span>' : '') + (o.src.revert && o.src.revert.length ? ' <span class="pill wait">恢復舊版 ' + o.src.revert.join('、') + '</span>' : '') : '來源：Tag 在 GitLab 建立') +
+    (o.dkeep ? ' <span class="pill wait">正式上線使用 develop Tag</span>' : '') + '</p>' +
+    (o.exc ? '<p class="srcl"><span class="pill no">例外退版</span> 原因：' + esc(o.exc.reason) + ' · 流程外內容 <span class="mono">' + hashOf(o.exc.archive) + '</span> 已存檔 <button class="link" type="button" data-do="arc">檢視存檔</button></p>' : '') + '</div>' + stageBar(o) + '</div>';
+  h += '<div class="next' + (mine ? ' mine' : '') + '"><div class="ntext"><span class="nlab">下一步' + (nx.who ? ' · ' + (mine ? '由你處理' : '等待 ' + ROLE[nx.who]) : '') + '</span><p>' + esc(nx.text) + '</p></div><div class="nacts">' +
+    nx.acts.map(a => '<button class="btn ' + a[3] + '" type="button" data-do="' + a[0] + '" data-arg="' + esc(a[1]) + '">' + esc(a[2]) + '</button>').join('') +
+    '</div></div>';
+  h += '<div class="plansum"><b>計畫</b><span>' + esc(planSummary(o)) + '，建議依下表順序執行</span>' + sop('先看計畫再執行') + '<span class="sp"></span><button class="btn sm" type="button" data-do="log">紀錄</button></div>';
+  h += '<div class="tbl"><table class="objt"><thead><tr><th>順序</th><th>狀態</th><th>物件</th><th>動作</th><th>差異</th><th>還原基準</th><th>操作</th></tr></thead><tbody>';
+  o.objs.forEach((x, i) => {
+    const p = planOf(x), active = !o.closed && o.sign === '已簽核';
+    const canRun = active && x.st !== 'Success' && S.role === 'eng', canRes = active && o.type === 'Major' && x.st === 'Success' && !x.hold && S.role === 'eng';
+    const isNext = canRun && o.objs.filter(y => y.st !== 'Success')[0] === x;
+    h += '<tr><td class="ord">' + (i + 1) + '</td><td><span class="st ' + x.st + '">' + x.st + '</span></td><td><span class="mono">/' + esc(x.path) + '</span><span class="sub2">' + x.kind + (x.runs ? ' · 已執行 ' + x.runs + ' 次' : '') + (x.note ? ' · ' + esc(x.note) : '') + '</span></td>' +
+      '<td>' + p.action + '</td><td class="mono nowrap"><span class="plus">+' + p.add + '</span> <span class="minus">−' + p.del + '</span> <button class="link" type="button" data-do="diff" data-arg="' + i + '">比對線上</button></td>' +
+      '<td class="mono">' + (o.type === 'Major' ? (x.baseline !== null ? hashOf(x.baseline) : '<span class="sub">第一次執行前擷取</span>') : '<span class="sub">Table 不適用</span>') + '</td>' +
+      '<td><div class="rowacts">' + (canRun ? '<button class="btn sm' + (isNext ? ' go' : '') + '" type="button" data-do="run" data-arg="' + i + '">' + (x.st === 'Fail' ? '重新 Run' : 'Run') + '</button>' : '') +
+      (canRes ? '<button class="btn sm" type="button" data-do="restore" data-arg="' + i + '">還原</button>' : '') +
+      '<button class="btn sm ghost" type="button" data-do="preview" data-arg="' + i + '">SQL</button></div>' + (!active && !o.closed && S.role === 'eng' && o.sign === '待簽核' && i === 0 ? '<span class="sub2">簽核後才能 Run</span>' : '') + '</td></tr>';
+    if (x.blk) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box"><b>就緒檢查擋下，沒有任何變更 ' + sop('擋下時一定有出口') + '</b>' + ckList(x.blk) +
+      '<div class="acts">' + (x.baseline === null && x.blk[2][0] === 0 && S.role === 'eng' ? '<button class="btn" type="button" data-do="recompare" data-arg="' + i + '">以目前線上內容重新比對</button>' : '') + '<button class="btn" type="button" data-do="dismiss" data-arg="' + i + '">知道了</button></div></div></td></tr>';
+    if (x.hold) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box w"><b>還原前核對擋下 ' + sop('例外也走流程') + '</b><span>' + o.fab + ' 線上內容 ' + chipH(liveOf(o.cid, o.fab, x.obj)) + ' 不是這張單部署的 ' + chipH(x.newKey) + '，平台沒有直接覆蓋，送主管決定。</span></div></td></tr>';
+  });
+  h += '</tbody></table></div>';
+  if (!o.closed && o.sign === '已簽核' && S.role === 'eng') h += '<p class="why">每個物件可以單獨 Run 或還原，和「下一步」是同一套就緒檢查。沒照開單順序執行時會記在紀錄裡。' + (o.type === 'Minor' ? 'Table 異動不提供還原（待決議）。' : '') + '</p>';
+  return h + '</section>';
+}
+
+/* ================= 檔案：在 Auto DDL 修改或上傳，送 MR，合併後自動打 Tag ================= */
+const tagsOf = cid => Object.assign({}, SYS[cid].tags, (S.xtags && S.xtags[cid]) || {});
+const verNum = t => t.slice(1).split('.').map(Number);
+const cmpTag = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 4; i++){ if (x[i] !== y[i]) return x[i] - y[i]; } return 0; };
+const PFX = {master:'M', develop:'D'};
+function latestTag(cid, br){ const t = Object.keys(tagsOf(cid)).filter(x => x[0] === PFX[br]).sort(cmpTag); return t[t.length - 1] || null; }
+function nextTag(cid, br){
+  const all = Object.keys(tagsOf(cid)).sort(cmpTag), last = latestTag(cid, br) || (PFX[br] + all[all.length - 1].slice(1));
+  const v = verNum(last); v[3]++;
+  return PFX[br] + v.join('.');
+}
+const textOf = c => src(c).join('\n');
+/* 檢查一個檔案的內容：回傳 [[等級, 說明], ...]；等級 0 表示會擋 */
+function contentChecks(path, text){
+  const out = [], root = path.split('/')[0], kinds = root === 'MAJOR' ? ['PROCEDURE', 'VIEW', 'FUNCTION'] : ['TABLE'];
+  const m = /CREATE\s+(?:OR\s+REPLACE\s+)?(PROCEDURE|VIEW|FUNCTION|TABLE|PACKAGE)\s+(?:"?[\w$#]+"?\.)?"?([\w$#]+)"?/i.exec(text || '');
+  if (!text || !text.trim()) return [[0, '內容是空的']];
+  if (!m) out.push([0, '讀不出要建立的物件類型（找不到 CREATE …）']);
+  else {
+    const k = m[1].toUpperCase();
+    out.push(kinds.indexOf(k) >= 0 ? [1, '類型 ' + (KNAME[k] || k) + '，符合 /' + root] : [0, '/' + root + ' 底下只能放 ' + kinds.map(x => KNAME[x]).join('／') + '，這個檔案是 ' + (KNAME[k] || k) + '，開單時不會出現']);
+    if ((k === 'PROCEDURE' || k === 'FUNCTION') && !/\bEND\b[^;]*;\s*\/?\s*$/i.test(text.trim())) out.push([2, '結尾沒有 END;，可能是語法不完整']);
+    if (k !== 'PROCEDURE' && k !== 'FUNCTION' && !/;\s*\/?\s*$/.test(text.trim())) out.push([2, '結尾沒有分號']);
+    out.push(m[2].toUpperCase() === objName(path).toUpperCase() ? [1, '物件名稱 ' + m[2].toUpperCase() + ' 和檔名一致'] : [0, '內容建立的是 ' + m[2].toUpperCase() + '，和檔名 ' + objName(path) + ' 不一致']);
+  }
+  return out;
+}
+function edState(){
+  if (!S.ed) S.ed = {cid:Object.keys(SYS)[0] || '', branch:'', chg:{}, cur:'', msg:'', up:''};
+  return S.ed;
+}
+function edBase(){ const e = edState(); return e.branch ? latestTag(e.cid, e.branch) : null; }
+function edFiles(){ const b = edBase(); return b ? tagsOf(edState().cid)[b] : {}; }
+function edText(path){ const e = edState(), f = edFiles(); return e.chg[path] !== undefined ? e.chg[path] : (f[path] ? textOf(f[path]) : ''); }
+function edChanged(){ return Object.keys(edState().chg); }
+/* 上傳檔案的歷史檢查：舊檔、沒有修改、放錯廠 */
+function historyChecks(path, text){
+  const e = edState(), out = [], base = edBase(), files = edFiles(), seg = path.split('/'), obj = objName(path), all = tagsOf(e.cid);
+  if (files[path] && textOf(files[path]) === text) return [[0, '和目前 ' + base + ' 的版本完全相同，沒有修改']];
+  const same = Object.keys(all).filter(t => t !== base && Object.keys(all[t]).some(q => objName(q) === obj && q.split('/')[0] === seg[0] && textOf(all[t][q]) === text)).sort(cmpTag);
+  const older = same.filter(t => cmpTag(t, base) < 0), newer = same.filter(t => cmpTag(t, base) > 0);
+  const rv = (e.revert || {})[path];
+  if (older.length) out.push(rv ? [2, '刻意恢復成舊版 ' + rv + '：會標示在 MR 和之後的 Auto DDL 單上'] : [0, '內容和舊版 ' + older[older.length - 1] + ' 完全相同，可能傳成舊檔。如果是刻意要恢復成這一版，請在下方勾選']);
+  else if (newer.length) out.push([1, '內容和 ' + newer[0] + ' 相同（從其他 branch 帶過來）']);
+  const fabs = SYS[e.cid].fabs;
+  if (seg[1] !== 'ALL'){
+    fabs.filter(fb => fb !== seg[1]).forEach(fb => {
+      const L = liveOf(e.cid, fb, obj), f2 = files[seg[0] + '/' + fb + '/' + path.split('/').pop()];
+      if ((L && textOf(L) === text) || (f2 && textOf(f2) === text)) out.push([2, '內容和 ' + fb + ' 的版本相同，確認是不是放錯廠']);
+    });
+  } else {
+    fabs.forEach(fb => { const q = Object.keys(files).filter(x => x.indexOf(seg[0] + '/' + fb + '/') === 0 && objName(x) === obj)[0]; if (q && textOf(files[q]) === text) out.push([2, '內容和 ' + fb + ' 專用的版本相同，放進 ALL 會套用到其他廠']); });
+  }
+  return out;
+}
+const olderTagOf = (p, t) => { const e = edState(), base = edBase(), all = tagsOf(e.cid), obj = objName(p), seg = p.split('/'); const o = Object.keys(all).filter(x => x !== base && cmpTag(x, base) < 0 && Object.keys(all[x]).some(q => objName(q) === obj && q.split('/')[0] === seg[0] && textOf(all[x][q]) === t)).sort(cmpTag); return o[o.length - 1] || ''; };
+const fullChecks = (p, t) => historyChecks(p, t).concat(contentChecks(p, t));
+const edReady = p => !fullChecks(p, edText(p)).some(c => c[0] === 0) && edState().seen && edState().seen[p];
+function impactHtml(path){
+  const e = edState(), sys = SYS[e.cid], files = edFiles(), seg = path.split('/'), obj = objName(path), t = edText(path).split('\n');
+  const fabs = seg[1] === 'ALL' ? sys.fabs : sys.fabs.filter(x => x === seg[1]);
+  if (!fabs.length) return '<p class="warnline">' + seg[1] + ' 不是 ' + e.cid + ' 部署的廠區，這個檔案不會被任何廠使用。</p>';
+  const own = fb => Object.keys(files).concat(Object.keys(e.chg)).some(p => p !== path && p.indexOf(seg[0] + '/' + fb + '/') === 0 && objName(p) === obj);
+  let h = '<div class="impact"><b>會影響哪些廠 ' + sop('事實來自線上') + '</b><ul>';
+  fabs.forEach(fb => {
+    if (seg[1] === 'ALL' && own(fb)){ h += '<li><span class="mono">' + fb + '</span><span class="sub">有自己的 /' + seg[0] + '/' + fb + '/ 版本，這份不會套用</span></li>'; return; }
+    const L = liveOf(e.cid, fb, obj), d = L ? diffLines(src(L), t) : null;
+    h += '<li><span class="mono">' + fb + '</span>' + (L === null ? '<span>線上還沒有 ' + obj + '，會新建</span>' :
+      (d.every(z => z[0] === ' ') ? '<span>和線上相同</span>' : '<span>和線上 ' + chipH(L) + ' 差 <span class="plus">+' + d.filter(z => z[0] === '+').length + '</span> <span class="minus">−' + d.filter(z => z[0] === '-').length + '</span> 行</span>')) +
+      (L !== null && drifted(e.cid, fb, obj) ? '<span class="pill no">線上有流程外修改</span>' : '') + '</li>';
+  });
+  return h + '</ul></div>';
+}
+function edChkHtml(path){
+  const e = edState(), f = edFiles(), t = edText(path), d = diffLines(f[path] ? src(f[path]) : [], t.split('\n'));
+  return impactHtml(path) + ckList(fullChecks(path, t)) + '<p class="sub">' + (f[path] ? '和 ' + edBase() + ' 比：' : '新檔案：') + '<span class="plus">+' + d.filter(z => z[0] === '+').length + '</span> <span class="minus">−' + d.filter(z => z[0] === '-').length + '</span> 行。沒有開發 DB 可以先編譯，語法錯誤要到 Run 才會發現。</p>';
+}
+function filesHtml(){
+  const e = edState(), sys = SYS[e.cid], base = edBase(), files = edFiles(), chg = edChanged();
+  let h = '<div class="ph"><h1>上傳新版檔案並送 MR</h1><p class="sub">請在自己的 IDE 改好後上傳，這裡不能線上編輯。上傳的檔案會以你的身分 commit 到 GitLab，MR 合併後平台自動打 Tag，就能用那個 Tag 開單。</p></div>';
+  h += '<section class="card"><div class="frow"><div class="field"><label for="e-cid">CID</label><select id="e-cid" data-bind="ecid">' + Object.keys(SYS).map(c => '<option value="' + c + '"' + (c === e.cid ? ' selected' : '') + '>' + c + '　' + SYS[c].name + '</option>').join('') + '</select></div>' +
+    '<div class="field"><span class="lb">要改哪個 branch</span><div class="opts two">' + ['master', 'develop'].map(br => '<label><input type="radio" name="ebr" data-bind="ebr" value="' + br + '"' + (e.branch === br ? ' checked' : '') + '><span><b>' + br + '</b><em>從 ' + (latestTag(e.cid, br) || '（還沒有 Tag）') + ' 開始改，合併後打 ' + nextTag(e.cid, br) + '</em></span></label>').join('') + '</div></div></div></section>';
+  if (!e.branch) return h + '<p class="empty">先選擇要改的 branch。</p>' + mrHtml();
+  /* 左：檔案樹；右：編輯器 */
+  const dirs = {};
+  Object.keys(files).concat(Object.keys(e.chg).filter(p => !files[p])).forEach(p => { const d = p.split('/').slice(0, 2).join('/'); (dirs[d] = dirs[d] || []).push(p); });
+  ['MAJOR/ALL', 'MINOR/ALL'].concat(sys.fabs.map(x => 'MAJOR/' + x), sys.fabs.map(x => 'MINOR/' + x)).forEach(d => { dirs[d] = dirs[d] || []; });
+  const order = Object.keys(dirs).sort();
+  h += '<div class="edgrid"><section class="card"><h2>' + esc(base) + ' 的檔案</h2><ul class="etree">';
+  order.forEach(d => {
+    h += '<li><div class="edir">' + FOLDER + '<span class="mono">/' + esc(d) + '</span></div><ul>';
+    dirs[d].sort().forEach(p => {
+      const st = !files[p] ? '新增' : (chg.indexOf(p) >= 0 ? '已修改' : '');
+      h += '<li><button type="button" class="efile' + (e.cur === p ? ' on' : '') + '" data-do="edopen" data-arg="' + esc(p) + '"' + (e.cur === p ? ' aria-current="true"' : '') + '>' + FILEI + '<span class="mono">' + esc(p.split('/').pop()) + '</span>' + (st ? '<span class="pill ' + (st === '新增' ? 'ok' : 'wait') + '">' + (st === '已修改' ? '已上傳新版' : st) + '</span>' : '') + '</button></li>';
+    });
+    h += '</ul></li>';
+  });
+  h += '</ul><div class="upl"><b>上傳檔案</b><span class="sub">在 IDE 改好再上傳。同名檔案會成為新版，新檔名會新增。</span><div class="frow"><div class="field"><label for="e-dir">放到資料夾</label><select id="e-dir" data-bind="eup">' + order.map(d => '<option value="' + esc(d) + '"' + (e.up === d ? ' selected' : '') + '>/' + esc(d) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><span class="lb">檔案</span><input type="file" id="e-file" class="vh" data-bind="efile"><label for="e-file" class="btn pick">選擇檔案並上傳…</label></div></div></div></section>';
+  h += '<section class="card ed">';
+  if (!e.cur) h += '<h2>檢視</h2><p class="empty">從左邊點一個檔案看內容，或上傳新版檔案。上傳後會在這裡顯示差異和影響範圍。</p>';
+  else if (e.chg[e.cur] === undefined){
+    h += '<div class="edhead"><h2 class="mono">/' + esc(e.cur) + '</h2><span class="pill na">' + esc(base) + ' 的內容（唯讀）</span></div><pre class="code">' + esc(edText(e.cur)) + '</pre>';
+  } else {
+    const t = edText(e.cur), bf = files[e.cur], d = diffLines(bf ? src(bf) : [], t.split('\n')), seen = (e.seen || {})[e.cur], blocked = fullChecks(e.cur, t).some(c => c[0] === 0);
+    const oldTag = olderTagOf(e.cur, t);
+    h += '<div class="edhead"><h2 class="mono">/' + esc(e.cur) + '</h2><button class="btn sm" type="button" data-do="eddrop">捨棄這個上傳</button></div>' +
+      '<div id="edchk">' + edChkHtml(e.cur) + '</div>' +
+      (oldTag ? '<label class="pitog warn"><input type="checkbox" data-bind="erevert" value="' + oldTag + '"' + ((e.revert || {})[e.cur] ? ' checked' : '') + '><span><b>我是刻意要恢復成舊版 ' + oldTag + '</b><em>退版只能退回最近一次部署前的備份；要回到更早的版本，就是把那一版重新上傳，走一次新的流程。MR 和之後的單子會標示「恢復舊版」。' + sop('例外也走流程') + '</em></span></label>' : '') +
+      '<b class="dhd">' + (bf ? '和 ' + esc(base) + ' 的差異' : '新檔案內容') + '</b><pre class="code diff">' + d.map(z => '<span class="dl ' + (z[0] === '+' ? 'a' : z[0] === '-' ? 'd' : '') + '">' + z[0] + ' ' + esc(z[1]) + '</span>').join('') + '</pre>' +
+      (blocked ? '<p class="errline">這份檔案的檢查沒過，不能送出。請重新上傳正確的檔案，或捨棄這個上傳。</p>' :
+        '<label class="pitog"><input type="checkbox" data-bind="eseen"' + (seen ? ' checked' : '') + '><span><b>我已確認差異和影響範圍</b><em>每個上傳的檔案都要確認過才能送出 MR。' + sop('每一步留下證據') + '</em></span></label>');
+  }
+  h += '</section></div>';
+  h += chgHtml();
+  return h + mrHtml();
+}
+function chgHtml(){
+  const e = edState(), files = edFiles(), chg = edChanged();
+  const bad = chg.filter(p => fullChecks(p, edText(p)).some(c => c[0] === 0)), unseen = chg.filter(p => bad.indexOf(p) < 0 && !(e.seen || {})[p]);
+  const can = chg.length && !bad.length && !unseen.length && e.msg.trim() && S.role === 'eng';
+  let h = '<section class="card" id="edchg"><h2>這次變更</h2>';
+  if (!chg.length) h += '<p class="empty">還沒有修改。</p>';
+  else h += '<ul class="chgl">' + chg.map(p => '<li><span class="mono">/' + esc(p) + '</span><span class="pill ' + (files[p] ? 'wait' : 'ok') + '">' + (files[p] ? '修改' : '新增') + '</span>' + (bad.indexOf(p) >= 0 ? '<span class="pill no">檢查沒過</span>' : unseen.indexOf(p) >= 0 ? '<span class="pill wait">還沒看過差異</span>' : '<span class="pill ok">已確認</span>') + '</li>').join('') + '</ul>';
+  h += '<div class="field"><label for="e-msg">Commit 說明</label><input type="text" id="e-msg" data-bind="emsg" value="' + esc(e.msg) + '" placeholder="例如：XXX_SP 急件費率改 15%"></div>' +
+    '<label class="pitog"><input type="checkbox" data-bind="eurg"' + (e.urg ? ' checked' : '') + '><span><b>緊急修正</b><em>改由主管在 Auto DDL 審核，不用等 GitLab 審查。退版不需要這個：在單子上按「全部還原」即可，不審內容。</em></span></label>' +
+    '<div class="acts"><button class="btn go" type="button" data-do="mrsubmit"' + (can ? '' : ' disabled') + '>Commit 並送出 MR 到 ' + e.branch + '</button></div>' +
+    '<p class="why" id="mrwhy">' + (can ? '合併後會打 ' + nextTag(e.cid, e.branch) + '。' : (!chg.length ? '還沒有修改。' : (bad.length ? objName(bad[0]) + ' 的檢查沒過，請重新上傳正確的檔案，或捨棄這個上傳。' : unseen.length ? '請先打開 ' + objName(unseen[0]) + '，看過差異和影響範圍後按「我已確認」。' : (S.role !== 'eng' ? '由工程師送出。' : '請填寫 commit 說明。')))) + sop('擋下時一定有出口') + '</p></section>';
+  return h;
+}
+function mrHtml(){
+  const L = S.mrs || [];
+  let h = '<section class="card"><h2>MR</h2>';
+  if (!L.length) return h + '<p class="empty">還沒有送出的 MR。</p></section>';
+  h += '<div class="tbl"><table><thead><tr><th>MR</th><th>CID</th><th>目標</th><th>說明</th><th>檔案</th><th>狀態</th><th></th></tr></thead><tbody>';
+  L.forEach(m => {
+    const paths = Object.keys(m.chg), types = ['MAJOR', 'MINOR'].filter(r => paths.some(p => p.indexOf(r + '/') === 0));
+    h += '<tr><td class="mono">!' + m.id + '</td><td class="mono">' + m.cid + '</td><td class="mono">' + m.branch + '</td><td>' + esc(m.msg) + '</td><td>' + paths.length + ' 個</td><td>' +
+      ({review:'<span class="pill wait">' + (m.urg ? '等主管審核' : 'GitLab 審查中') + '</span>', merged:'<span class="pill ok">已合併，Tag ' + m.tag + '</span>', rejected:'<span class="pill no">已退回</span>', closed:'<span class="pill na">已改送新 MR</span>'})[m.st] +
+      (m.urg ? ' <span class="pill no">緊急</span>' : '') + (m.revert && Object.keys(m.revert).length ? ' <span class="pill wait">恢復舊版 ' + Object.values(m.revert).join('、') + '</span>' : '') + '</td><td><div class="rowacts">' +
+      (m.st === 'review' ? (m.urg ? (S.role === 'mgr' ? '<button class="btn sm" type="button" data-do="mrdiff" data-arg="' + m.id + '">看差異</button><button class="btn sm go" type="button" data-do="mrmerge" data-arg="' + m.id + '">審核通過並合併</button><button class="btn sm" type="button" data-do="mrreject" data-arg="' + m.id + '">退回</button>' : '<span class="sub">等主管審核</span>') :
+        '<button class="btn sm proto" type="button" data-do="mrmerge" data-arg="' + m.id + '">原型：模擬 GitLab 通過</button><button class="btn sm proto" type="button" data-do="mrreject" data-arg="' + m.id + '">原型：模擬退回</button>') :
+       m.st === 'rejected' ? (S.role === 'eng' ? '<button class="btn sm go" type="button" data-do="mrfix" data-arg="' + m.id + '">繼續修改</button>' : '') : m.st === 'closed' ? '' :
+        types.map(r => '<button class="btn sm go" type="button" data-do="mruse" data-arg="' + m.id + ':' + r + '">用 ' + m.tag + ' 開 ' + (r === 'MAJOR' ? 'Proc/View' : 'Table') + ' 單</button>').join('')) + '</div></td></tr>';
+  });
+  return h + '</tbody></table></div></section>';
+}
+
+/* ---------- 開單：同一頁、依序解鎖的四步，右邊即時顯示計畫 ---------- */
+function openHtml(type){
+  if (S.form.type !== type) S.form = {type:type, cid:'', fab:'', cp:'', purpose:'keep', tag:'', files:[]};
+  const f = S.form, sys = f.cid ? SYS[f.cid] : null;
+  if (f.cid && f.fab && f.cp && !f.tag && f.want && tagsOf(f.cid)[f.want]) f.tag = f.want;
+  const st1 = !!(f.cid && f.fab), st2 = st1 && !!f.cp, st3 = st2 && !!f.tag, st4 = st3 && f.files.length > 0;
+  const step = (n, title, done, open, body) => '<section class="wstep' + (done ? ' done' : '') + (open ? '' : ' locked') + '"><header><b>' + (done ? '✓' : n) + '</b><h3>' + title + '</h3>' + (open ? '' : '<span class="sub">完成上一步後開放</span>') + '</header>' + (open ? '<div class="wbody">' + body + '</div>' : '') + '</section>';
+  let b1 = '<div class="frow"><div class="field"><label for="f-cid">CID</label><select id="f-cid" data-bind="cid"><option value="">請選擇</option>' + Object.keys(SYS).map(c => '<option value="' + c + '"' + (c === f.cid ? ' selected' : '') + '>' + c + '　' + SYS[c].name + '</option>').join('') + '</select></div>';
+  b1 += '<div class="field"><label for="f-fab">廠區</label><select id="f-fab" data-bind="fab"' + (sys ? '' : ' disabled') + '><option value="">請選擇</option>' + (sys ? sys.fabs.map(x => '<option' + (x === f.fab ? ' selected' : '') + '>' + x + '</option>').join('') : '') + '</select></div></div>';
+  let b2 = '';
+  if (st1){
+    const cps = (CP[f.cid] || []).filter(c => c.fab === f.fab && c.day >= S.day);
+    b2 += '<div class="field"><span class="lb">Change Platform 單 ' + sop('只帶出合法的單') + '</span><div class="opts">';
+    if (!cps.length) b2 += '<p class="empty">這個 CID 在 ' + f.fab + ' 沒有可用的單。</p>';
+    cps.forEach(c => { b2 += '<label><input type="radio" name="cp" data-bind="cp" value="' + c.id + '"' + (f.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>'; });
+    b2 += '</div></div>';
+    b2 += type === 'Major' ? '<label class="pitog"><input type="checkbox" data-bind="pirun"' + (f.purpose === 'restore' ? ' checked' : '') + '><span><b>這是 PI Run，測試完要還原</b><em>不勾就是正式上線。勾了之後要全部還原到基準才能結案。</em></span></label>' : '';
+  }
+  let b3 = '';
+  if (st2){
+    b3 += '<div class="field"><label for="f-tag">Tag</label><select id="f-tag" data-bind="tag"><option value="">請選擇</option>' + Object.keys(tagsOf(f.cid)).sort(cmpTag).map(t => '<option' + (t === f.tag ? ' selected' : '') + '>' + t + '</option>').join('') + '</select><span class="sub">M 開頭是 master branch，D 開頭是 develop branch</span>' +
+      '<p class="sub">沒有合適的 Tag？<button class="link" type="button" data-do="tofiles">到「檔案與 MR」上傳</button>，MR 合併後會有新的 Tag。</p>' +
+      (f.tag && f.tag[0] === 'D' && f.purpose === 'keep' ? (S.mrule === 'block' ? '<p class="errline">正式上線只能用 M 開頭的 Tag。請改選 master 的 Tag，或勾選「這是 PI Run」。</p>' : '<p class="warnline">這是 develop branch 的 Tag。目前是緩衝期，可以正式上線，但會記在單子上，主管簽核時會看到；之後會改成擋下。</p>') : '') + '</div>';
+  }
+  let b4 = '';
+  if (st3){
+    const root = type === 'Major' ? 'MAJOR' : 'MINOR', all = filesFor(f), dirs = {};
+    all.forEach(x => { const d = x.split('/')[1]; (dirs[d] = dirs[d] || []).push(x); });
+    const ord = Object.keys(dirs).sort((a, c) => a === 'ALL' ? -1 : 1);
+    const selectable = x => fileCheck(f, x)[0] !== 0;
+    const box = (val, files, label) => {
+      const fs = files.filter(selectable), n = fs.filter(x => f.files.indexOf(x) >= 0).length;
+      return '<label class="dir"><input type="checkbox" data-bind="dir" value="' + esc(val) + '"' + (fs.length && n === fs.length ? ' checked' : '') + (n && n < fs.length ? ' data-mixed="1"' : '') + (fs.length ? '' : ' disabled') + '>' + FOLDER + label + '</label>';
+    };
+    b4 += '<p class="sub">每個檔案都已和 ' + f.fab + ' 線上的物件比對過；和線上相同的不能選。' + sop('事實來自線上') + '</p><ul class="tree"><li>' + box(root + '/', all, '/' + root) + '<ul>';
+    if (!ord.length) b4 += '<li><span class="sub">沒有可選的檔案。</span></li>';
+    ord.forEach(d => {
+      b4 += '<li>' + box(root + '/' + d + '/', dirs[d], d) + '<ul>';
+      dirs[d].forEach(x => {
+        const c = fileCheck(f, x), dis = c[0] === 0;
+        b4 += '<li class="' + (dis ? 'off' : '') + '"><label class="f"><input type="checkbox" data-bind="file" value="' + esc(x) + '"' + (f.files.indexOf(x) >= 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '>' + FILEI + '<span class="mono">' + esc(x.split('/').pop()) + '</span><span class="kind">' + KNAME[kindOfContent(tagsOf(f.cid)[f.tag][x])] + '</span>' +
+          '<span class="cmp pill ' + (c[0] === 0 ? 'na' : (c[0] === 2 ? 'wait' : 'ok')) + '">' + esc(c[1]) + '</span></label></li>';
+      });
+      b4 += '</ul></li>';
+    });
+    b4 += '</ul></li></ul>';
+  }
+  /* 右邊：即時的計畫摘要與開單前檢查 */
+  const names = f.files.map(objName), dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
+  const ck = [[st1 ? 1 : 3, st1 ? f.cid + ' · ' + f.fab : '選擇 CID 與廠區'], [f.cp ? 1 : 3, f.cp ? 'Change Platform ' + f.cp : '選擇 Change Platform 單'], [1, f.purpose === 'restore' ? 'PI Run：測試後還原' : '正式上線'], [f.tag ? 1 : 3, f.tag ? 'Tag ' + f.tag : '選擇 Tag'], [f.files.length ? 1 : 3, f.files.length ? '已選 ' + f.files.length + ' 個檔案' : '勾選檔案']];
+  if (dup) ck.push([0, dup + ' 同時選了 ALL 和 ' + f.fab + ' 兩份，同一個物件只能選一份']);
+  f.files.forEach(p => { const c = fileCheck(f, p); if (c[0] === 2) ck.push([2, objName(p) + '：' + c[1]]); });
+  const dblock = S.mrule === 'block' && f.tag && f.tag[0] === 'D' && f.purpose === 'keep';
+  if (dblock) ck.push([0, '正式上線只能用 M Tag']);
+  const okAll = st4 && !dup && !dblock;
+  let plan = '';
+  if (f.files.length && st3){
+    const files = tagsOf(f.cid)[f.tag];
+    const N = f.files.length;
+    plan = '<div class="ordh"><b>執行順序</b><span class="sub">有相依時，被依賴的物件排前面</span></div><ol class="planlist">' + f.files.map((p, i) => { const L = liveOf(f.cid, f.fab, objName(p)), d = diffLines(L ? src(L) : [], src(files[p])); return '<li><span class="ord">' + (i + 1) + '</span><span class="mono">' + esc(objName(p)) + '<small>' + (L ? '修改' : '新增') + ' <span class="plus">+' + d.filter(z => z[0] === '+').length + '</span> <span class="minus">−' + d.filter(z => z[0] === '-').length + '</span></small></span><span class="mv"><button class="btn sm" type="button" data-do="mv" data-arg="' + i + ':-1" aria-label="' + esc(objName(p)) + ' 往前"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm" type="button" data-do="mv" data-arg="' + i + ':1" aria-label="' + esc(objName(p)) + ' 往後"' + (i < N - 1 ? '' : ' disabled') + '>↓</button></span></li>'; }).join('') + '</ol>';
+  }
+  let h = '<div class="ph"><h1>' + (type === 'Major' ? 'Proc/View 開單（Major）' : 'Table 開單（Minor）') + '</h1><p class="sub">依序完成四步。右邊會即時顯示這張單會做什麼。</p></div><div class="wizard"><div class="wsteps">';
+  h += step(1, '選擇系統與廠區', st1, true, b1) + step(2, '選擇 Change Platform 單', st2, st1, b2) + step(3, '選擇 Tag', st3, st2, b3) + step(4, '勾選要部署的檔案', st4, st3, b4);
+  h += '</div><aside class="card wsum"><h2>這張單會做什麼 ' + sop('計畫') + '</h2>' + ckList(ck) + plan +
+    '<button class="btn go block" type="button" data-do="create"' + (okAll ? '' : ' disabled') + '>開立 Auto DDL 單</button><p class="why">' + (okAll ? '開單後送主管簽核。' : '完成左邊各步驟後才能開單。') + '</p></aside></div>';
+  return h;
+}
+function verHtml(){
+  const c = S.vcid, sys = SYS[c];
+  let h = '<div class="ph"><h1>版本現況 ' + sop('事實來自線上') + '</h1><p class="sub">各廠資料庫裡實際的物件，和 Auto DDL 最後部署的版本比對</p></div>';
+  h += '<section class="card"><div class="field"><label for="v-cid">CID</label><select id="v-cid" data-bind="vcid">' + Object.keys(SYS).map(x => '<option value="' + x + '"' + (x === c ? ' selected' : '') + '>' + x + '　' + SYS[x].name + '</option>').join('') + '</select></div></section>';
+  const objs = {};
+  sys.fabs.forEach(fb => Object.keys(S.live[c][fb] || {}).forEach(o => { objs[o] = 1; }));
+  h += '<section class="card"><div class="tbl"><table><thead><tr><th>物件</th>' + sys.fabs.map(fb => '<th>' + fb + '</th>').join('') + '</tr></thead><tbody>';
+  Object.keys(objs).sort().forEach(o => {
+    h += '<tr><td class="mono">' + o + '</td>';
+    sys.fabs.forEach(fb => {
+      const L = liveOf(c, fb, o), r = recOf(c, fb, o), hd = holder(c, fb, o, null);
+      if (L === null){ h += '<td class="sub">—</td>'; return; }
+      let p;
+      if (drifted(c, fb, o)) p = '<span class="pill no">流程外修改</span>';
+      else if (hd) p = '<span class="pill wait">單號 ' + hd.id + ' 使用中</span>';
+      else p = '<span class="pill ok">和紀錄相同</span>';
+      const canRb = r && r.prev && !hd && kindOfContent(r.prev.key) !== 'TABLE', dft = drifted(c, fb, o);
+      h += '<td><div class="cell">' + chipH(L) + '<span class="sub">' + (r && r.tag ? 'Tag ' + r.tag + ' · 單號 ' + r.order : '沒有部署紀錄') + '</span>' + p +
+        (canRb && S.role === 'eng' ? (dft ? '<button class="btn sm rb x" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">線上有流程外修改，需要先決定</button>' : '<button class="btn sm rb" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">退回部署前備份' + (r.prev.tag ? ' ' + r.prev.tag : '（流程外版本）') + '</button>') : (r && r.prev && kindOfContent(r.prev.key) === 'TABLE' ? '<span class="sub">Table 不提供退版（待決議）</span>' : '')) + '</div></td>';
+    });
+    h += '</tr>';
+  });
+  return h + '</tbody></table></div><p class="why" style="margin-top:8px">「流程外修改」表示線上內容不是經 Auto DDL 部署的版本。開單和執行時平台都會用這份事實檢查。每次部署前平台都會自動備份線上正在跑的版本，退版就是退回那份備份，不用選 Tag；部署前就有流程外修改時，備份到的也是那個版本。</p></section>';
+}
+
+function diffLines(a, b){
+  const n = a.length, m = b.length, t = [];
+  for (let i = 0; i <= n; i++){ t.push(new Array(m + 1).fill(0)); }
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m){ if (a[i] === b[j]){ out.push([' ', a[i]]); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) out.push(['-', a[i++]]); else out.push(['+', b[j++]]); }
+  while (i < n) out.push(['-', a[i++]]); while (j < m) out.push(['+', b[j++]]);
+  return out;
+}
+function layerHtml(){
+  let h = '';
+  const m = S.modal;
+  if (m){
+    const o = order(m.id);
+    if (m.kind === 'arc'){
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="流程外內容存檔"><header><b>單號 ' + o.id + ' · 退版前存檔的流程外內容 <span class="mono">' + hashOf(o.exc.archive) + '</span></b><button class="btn" type="button" data-do="mclose">關閉</button></header><pre>' + src(o.exc.archive).map(l => '<span>' + esc(l) + '</span>').join('') + '</pre></div></div>';
+    } else if (m.kind === 'rb'){
+      const r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), cps = (CP[m.cid] || []).filter(c => c.fab === m.fab && c.day >= S.day), d = diffLines(src(L), src(r0.prev.key));
+      if (m.exc){
+        const cand = [['live', '目前線上（流程外修改）', L, '沒有紀錄，不知道是誰、何時改的'], ['rec', 'Auto DDL 最後部署', r0.key, 'Tag ' + r0.tag + ' · 單號 ' + r0.order], ['prev', '部署前備份', r0.prev.key, PL(r0.prev) + ' · 單號 ' + r0.prev.order + ' 部署前備份']];
+        const can = m.cp && m.target && m.reason.trim();
+        h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="流程外修改，需要先決定"><header><b>流程外修改，需要先決定 · ' + m.fab + ' · ' + m.obj + ' ' + sop('例外也走流程') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
+          '<p class="errline">' + m.fab + ' 線上內容不是 Auto DDL 最後部署的版本，平台不會自動判斷「上一版」是哪一個。請明確選擇要退回到哪裡。</p>' +
+          '<div class="cands">' + cand.map(c => { const d = diffLines(src(L), src(c[2])), n = d.filter(z => z[0] !== ' ').length, sel = m.target === c[0];
+            return '<label class="cand' + (c[0] === 'live' ? ' dis' : '') + (sel ? ' on' : '') + '">' + (c[0] === 'live' ? '<span class="cbx">●</span>' : '<input type="radio" name="rbt" data-bind="rbt" value="' + c[0] + '"' + (sel ? ' checked' : '') + '>') +
+              '<span class="cmain"><b>' + c[1] + '</b><span class="mono">' + hashOf(c[2]) + '</span><em>' + c[3] + '</em><em>' + (c[0] === 'live' ? '這是現在的內容，退版前會完整存檔' : '和線上差 ' + n + ' 行') + '</em></span></label>'; }).join('') + '</div>' +
+          '<div class="field"><label for="rb-reason">退版原因（必填，主管簽核時會看到）</label><input type="text" id="rb-reason" data-bind="rbreason" value="' + esc(m.reason) + '" placeholder="例如：F12 計費異常，流程外修改原因不明，先回到 M2.3.0.0"></div>' +
+          '<div class="field"><span class="lb">Change Platform 單</span><div class="opts">' + (cps.length ? cps.map(c => '<label><input type="radio" name="rbcp" data-bind="rbcp" value="' + c.id + '"' + (m.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>').join('') : '<p class="empty">' + m.fab + ' 沒有可用的 Change Platform 單。</p>') + '</div></div>' +
+          '<p class="sub">如果這次流程外修改是有意的，請另外到「檔案與 MR」把它上傳成新版，讓它回到正式流程。要回到比這些更早的版本，也是重新上傳那一版，走一次新的流程。</p></div>' +
+          '<footer class="cfoot"><span class="why" id="rbwhy">' + (can ? '開單後送主管簽核。' : '請選擇版本、填寫原因和 Change Platform 單。') + '</span><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="rbcreate"' + (can ? '' : ' disabled') + '>開立例外退版單</button></footer></div></div>';
+      } else
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="退回上一版"><header><b>退回部署前備份 · ' + m.fab + ' · ' + m.obj + ' ' + sop('平台帶入，不讓人選') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
+        '<div class="rbpair"><div><span class="sub">目前線上</span><b class="mono">' + hashOf(L) + '</b><span>Tag ' + r0.tag + ' · 單號 ' + r0.order + '</span></div><div class="ar">→</div><div class="to"><span class="sub">退回到單號 ' + r0.prev.order + ' 部署前的自動備份</span><b class="mono">' + hashOf(r0.prev.key) + '</b><span>' + PL(r0.prev) + '</span></div></div>' +
+        (r0.prev.outside ? '<p class="warnline">這份備份是流程外版本：單號 ' + r0.prev.order + ' 部署前，' + m.fab + ' 線上跑的不是紀錄中的 ' + (r0.prev.recTag ? 'Tag ' + r0.prev.recTag : '版本') + '。退版會回到當時實際在跑的內容，不是 ' + (r0.prev.recTag || '紀錄中的版本') + '。</p>' : '') +
+        '<p class="sub">不用選 Tag，也不用審內容。開單後送主管簽核，執行時一樣做就緒檢查。退版只能退回最近一次部署前的備份；要回到更早的版本，請把那一版重新上傳，走一次新的流程。</p>' +
+        '<div class="field"><span class="lb">Change Platform 單</span><div class="opts">' + (cps.length ? cps.map(c => '<label><input type="radio" name="rbcp" data-bind="rbcp" value="' + c.id + '"' + (m.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>').join('') : '<p class="empty">' + m.fab + ' 沒有可用的 Change Platform 單。</p>') + '</div></div>' +
+        '<details><summary>退版會改哪些行（' + d.filter(z => z[0] !== ' ').length + ' 行）</summary><pre>' + d.map(z => '<span class="dl ' + (z[0] === '+' ? 'a' : z[0] === '-' ? 'd' : '') + '">' + z[0] + ' ' + esc(z[1]) + '</span>').join('') + '</pre></details></div>' +
+        '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="rbcreate"' + (m.cp ? '' : ' disabled') + '>開立退版單</button></footer></div></div>';
+    } else if (m.kind === 'mrdiff'){
+      const mr = S.mrs.filter(x => String(x.id) === m.mr)[0], base = tagsOf(mr.cid)[mr.base] || {};
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="MR 差異"><header><b>MR !' + mr.id + ' · ' + esc(mr.msg) + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><div class="cbody">' +
+        Object.keys(mr.chg).map(p => '<p class="mono"><b>/' + esc(p) + '</b> ' + (base[p] ? '修改' : '新增') + '</p><pre>' + diffLines(base[p] ? src(base[p]) : [], mr.chg[p].split('\n')).map(z => '<span class="dl ' + (z[0] === '+' ? 'a' : z[0] === '-' ? 'd' : '') + '">' + z[0] + ' ' + esc(z[1]) + '</span>').join('') + '</pre>').join('') + '</div></div></div>';
+    } else if (m.kind === 'confirm'){
+      const list = o.objs.filter(x => x.st !== 'Success');
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="確認執行"><header><b>確認執行 · 單號 ' + o.id + ' ' + sop('執行前再看一次計畫') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
+        '<p>將在 <b class="mono">' + o.fab + '</b>（' + o.cid + '）照開單時排的順序執行 ' + list.length + ' 個物件。每個物件執行前都會做就緒檢查；有一個失敗或被擋下就停下，後面的不會執行。</p><ol class="clist">' +
+        list.map(x => { const p = planOf(x); return '<li><span class="mono">' + esc(x.obj) + '</span><span>' + p.action + '</span><span class="mono"><span class="plus">+' + p.add + '</span> <span class="minus">−' + p.del + '</span></span><span class="sub">' + (o.type === 'Major' ? (x.baseline !== null ? '基準 ' + hashOf(x.baseline) : '執行前擷取基準') : '') + '</span></li>'; }).join('') + '</ol></div>' +
+        '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="doRunAll">確認執行</button></footer></div></div>';
+    } else if (m.kind === 'log'){
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="紀錄"><header><b>單號 ' + o.id + ' 的紀錄 ' + sop('每一步自動留下證據') + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><div class="log" style="padding:8px 16px;overflow:auto"><ol>';
+      o.log.slice().reverse().forEach(e => { h += '<li><span class="t">' + dl(e[0], true) + '</span><span>' + (e[1] === 'sys' ? '<b>平台</b>' : '<b>' + ROLE[e[1]] + '</b>') + '　' + rich(e[2]) + '</span></li>'; });
+      h += '</ol></div></div></div>';
+    } else {
+      const x = o.objs[m.i];
+      let lines, title, foot;
+      if (m.kind === 'diff'){
+        const L = liveOf(o.cid, o.fab, x.obj);
+        lines = diffLines(L ? src(L) : [], src(x.newKey)).map(d => '<span class="' + (d[0] === '+' ? 'a' : (d[0] === '-' ? 'd' : '')) + '">' + esc(d[0] + ' ' + d[1]) + '</span>').join('');
+        title = o.fab + ' 線上 ' + (L ? hashOf(L) : '（沒有這個物件）') + ' → 這次 ' + hashOf(x.newKey);
+        foot = '線上內容由平台從 ' + o.fab + ' 的資料庫讀取，不是從 GitLab 推測。紅底是線上有、這次沒有；綠底是這次新增。';
+      } else {
+        const L = src(x.newKey).map(l => '<span>' + esc(l) + '</span>');
+        const n = x.obj, k = x.kind;
+        L.push('<span class="g"></span>', '<span class="a">-- 以下由 Auto DDL 加上</span>');
+        if (k === 'Table') L.push('<span class="a">GRANT SELECT ON ' + n + ' TO ' + GRANT.read + ';</span>', '<span class="a">GRANT SELECT, INSERT, UPDATE, DELETE ON ' + n + ' TO ' + GRANT.write + ';</span>');
+        else L.push('<span class="a">' + (k === 'View' ? 'GRANT SELECT ON ' : 'GRANT EXECUTE ON ') + n + ' TO ' + GRANT.read + ';</span>');
+        lines = L.join(''); title = '/' + x.path; foot = 'Auto DDL 實際會執行的 SQL。綠底是 Auto DDL 加上的權限設定（範例帳號）。';
+      }
+      h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="' + (m.kind === 'diff' ? '比對線上' : 'Preview SQL') + '"><header><b class="mono">' + esc(title) + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><pre><code>' + lines + '</code></pre><footer>' + foot + '</footer></div></div>';
+    }
+  }
+  if (S.toast) h += '<div class="toast ' + (S.toast.ok ? 'ok' : 'no') + '" role="status">' + rich(S.toast.msg) + '</div>';
+  h += '<button class="tools-btn" type="button" data-do="tools">原型工具</button>';
+  if (S.tools){
+    const sys = SYS[S.tcid], objs = Object.keys(S.live[S.tcid][S.tfab] || {});
+    h += '<section class="tools" aria-label="原型工具"><b>原型工具</b><span class="sub">正式版不會有這個面板</span>' +
+      '<span class="sub">以誰的身分使用</span><div class="row seg">' + Object.keys(ROLE).map(k => '<button type="button" data-do="role" data-arg="' + k + '" aria-pressed="' + (S.role === k) + '">' + ROLE[k] + '</button>').join('') + '</div>' +
+      '<span class="sub">模擬日期 ' + dl(S.day) + '</span><div class="row"><button class="btn" type="button" data-do="tick">前進一天</button></div>' +
+      '<span class="sub">下一次 Run 的結果（原型無法呼叫 DBA API）</span><div class="row seg">' + ['Success', 'Fail'].map(k => '<button type="button" data-do="next" data-arg="' + k + '" aria-pressed="' + (S.next === k) + '">' + k + '</button>').join('') + '</div>' +
+      '<span class="sub">模擬有人從流程以外直接修改線上物件</span><div class="row"><select data-bind="tcid" aria-label="CID">' + Object.keys(SYS).map(c => '<option' + (c === S.tcid ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>' +
+      '<select data-bind="tfab" aria-label="廠區">' + sys.fabs.map(f => '<option' + (f === S.tfab ? ' selected' : '') + '>' + f + '</option>').join('') + '</select>' +
+      '<select data-bind="tobj" aria-label="物件">' + objs.map(o => '<option' + (o === S.tobj ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button class="btn" type="button" data-do="tamper">直接修改</button></div>' +
+      '<span class="sub">正式上線使用 D Tag</span><div class="row seg">' + [['warn', '提醒（緩衝期）'], ['block', '擋下（之後）']].map(k => '<button type="button" data-do="mrule" data-arg="' + k[0] + '" aria-pressed="' + (S.mrule === k[0]) + '">' + k[1] + '</button>').join('') + '</div>' +
+      '<span class="sub">畫面標示</span><div class="row seg"><button type="button" data-do="marks" aria-pressed="' + S.marks + '">標出 SOP 檢查</button></div>' +
+      '<div class="row"><button class="btn warn" type="button" data-do="reset">復原至初始狀態</button></div></section>';
+  }
+  return h;
+}
+
+function render(){
+  $('who').textContent = ROLE[S.role];
+  document.body.classList.toggle('marks', !!S.marks);
+  $('side').innerHTML = sideHtml();
+  const dataErr = DATA_ERRORS.length ? '<section class="card" style="border:2px solid var(--no)"><h2>資料檔有 ' + DATA_ERRORS.length + ' 個問題</h2><ul>' + DATA_ERRORS.slice(0, 12).map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></section>' : '';
+  $('main').innerHTML = dataErr + (S.page === 'home' ? homeHtml() : (S.page === 'list' ? listHtml() : (S.page === 'ver' ? verHtml() : S.page === 'files' ? filesHtml() : openHtml(S.page === 'major' ? 'Major' : 'Minor'))));
+  $('layer').innerHTML = layerHtml();
+  document.querySelectorAll('[data-mixed]').forEach(el => { el.indeterminate = true; });
+}
+let tt = null;
+function toast(r){
+  S.toast = r && r.msg ? {ok:r.ok, msg:r.msg} : null;
+  clearTimeout(tt);
+  if (S.toast) tt = setTimeout(() => { S.toast = null; render(); }, r.ok ? 2800 : 4800);
+}
+function act(name, arg){
+  const o = order(S.sel);
+  let r = null;
+  if (name === 'page'){ S.page = arg; toast(); }
+  else if (name === 'select'){ S.sel = arg; toast(); }
+  else if (name === 'run'){
+    const i = +arg, skip = o.objs.slice(0, i).filter(y => y.st !== 'Success').map(y => y.obj);
+    if (skip.length) log(o, 'eng', '未照開單順序：先執行 ' + o.objs[i].obj + '（' + skip.join('、') + ' 還沒成功）');
+    r = runObj(o, i);
+  }
+  else if (name === 'restore') r = restoreObj(o, +arg);
+  else if (name === 'force') r = forceRestore(o, +arg);
+  else if (name === 'recompare') r = recompare(o, +arg);
+  else if (name === 'dismiss') o.objs[+arg].blk = null;
+  else if (name === 'sign') r = signOrder(o, arg === 'ok');
+  else if (name === 'close') r = closeOrder(o);
+  else if (name === 'log') S.modal = {kind:'log', id:o.id};
+  else if (name === 'diff' || name === 'preview') S.modal = {kind:name, id:o.id, i:+arg};
+  else if (name === 'mclose') S.modal = null;
+  else if (name === 'openOrder'){ S.sel = arg; S.page = 'list'; toast(); render(); const d = $('detail'); if (d) try { d.scrollIntoView({block:'start'}); } catch (e) {} return; }
+  else if (name === 'tofiles'){ const e = edState(); if (S.form.cid && e.cid !== S.form.cid){ e.cid = S.form.cid; e.branch = ''; e.chg = {}; e.cur = ''; } S.page = 'files'; }
+  else if (name === 'edopen'){ edState().cur = arg; }
+  else if (name === 'eddrop'){ const e = edState(); delete e.chg[e.cur]; if (e.seen) delete e.seen[e.cur]; if (e.revert) delete e.revert[e.cur]; if (!edFiles()[e.cur]) e.cur = ''; }
+  else if (name === 'mrsubmit'){
+    const e = edState(), chg = edChanged(), c = {};
+    chg.forEach(p => { c[p] = e.chg[p]; });
+    const m = {id:++S.mseq, cid:e.cid, branch:e.branch, base:edBase(), chg:c, msg:e.msg.trim(), st:'review', tag:'', urg:!!e.urg, by:ROLE.eng, rev:'', revert:Object.assign({}, e.revert || {})};
+    S.mrs.unshift(m); S.ed = {cid:e.cid, branch:'', chg:{}, cur:'', msg:'', up:''};
+    r = ok('已用你的身分 commit，並建立 MR !' + m.id + ' 到 ' + m.branch + (m.urg ? '，等主管審核（緊急修正）' : '，等 GitLab 審查'));
+  }
+  else if (name === 'mrmerge'){
+    const m = S.mrs.filter(x => String(x.id) === arg)[0], base = tagsOf(m.cid)[latestTag(m.cid, m.branch) || m.base] || {}, files = Object.assign({}, base);
+    Object.keys(m.chg).forEach(p => { const id = 'b' + (++S.bseq); S.blobs[id] = m.chg[p]; files[p] = 'RAW|' + id; });
+    if (m.urg && S.role !== 'mgr'){ toast(no('緊急修正由主管審核')); render(); return; }
+    m.tag = nextTag(m.cid, m.branch); S.xtags[m.cid] = S.xtags[m.cid] || {}; S.xtags[m.cid][m.tag] = files; m.st = 'merged'; m.rev = m.urg ? ROLE.mgr + '（緊急修正）' : 'GitLab 審查者';
+    r = ok('MR !' + m.id + ' 已合併，平台打了 Tag ' + m.tag);
+  }
+  else if (name === 'mrdiff') S.modal = {kind:'mrdiff', mr:arg};
+  else if (name === 'arc') S.modal = {kind:'arc', id:o.id};
+  else if (name === 'mrreject'){
+    const m = S.mrs.filter(x => String(x.id) === arg)[0];
+    if (m.urg && S.role !== 'mgr'){ r = no('緊急修正由主管審核'); }
+    else { m.st = 'rejected'; m.rev = m.urg ? ROLE.mgr : 'GitLab 審查者'; r = ok('MR !' + m.id + ' 已退回，作者可以繼續修改'); }
+  }
+  else if (name === 'mrfix'){
+    const m = S.mrs.filter(x => String(x.id) === arg)[0];
+    S.ed = {cid:m.cid, branch:m.branch, chg:Object.assign({}, m.chg), cur:Object.keys(m.chg)[0], msg:m.msg, up:'', urg:m.urg, seen:{}}; m.st = 'closed';
+    r = ok('已把 MR !' + m.id + ' 的修改載回來。請在 IDE 修好後重新上傳，再送出');
+  }
+  else if (name === 'mruse'){
+    const a = arg.split(':'), m = S.mrs.filter(x => String(x.id) === a[0])[0], type = a[1] === 'MAJOR' ? 'Major' : 'Minor';
+    S.form = {type:type, cid:m.cid, fab:'', cp:'', purpose:'keep', tag:'', files:[], want:m.tag}; S.page = type === 'Major' ? 'major' : 'minor';
+    r = ok('已帶入 ' + m.cid + ' 和 Tag ' + m.tag + '，選好廠區和 Change Platform 單後會自動選這個 Tag');
+  }
+  else if (name === 'rbopen'){ const a = arg.split('|'), cps = (CP[a[0]] || []).filter(c => c.fab === a[1] && c.day >= S.day); S.modal = {kind:'rb', exc:drifted(a[0], a[1], a[2]), target:'', reason:'', cid:a[0], fab:a[1], obj:a[2], cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
+  else if (name === 'rbcreate'){
+    const m = S.modal, r0 = recOf(m.cid, m.fab, m.obj), L = liveOf(m.cid, m.fab, m.obj), files = tagsOf(m.cid)[r0.prev.tag] || {};
+    if (!m.cp){ r = no('請選擇 Change Platform 單'); }
+    else if (m.exc && (!m.target || !m.reason.trim())){ r = no('請選擇要退回的版本並填寫原因'); }
+    else {
+      const tgt = m.exc && m.target === 'rec' ? {key:r0.key, tag:r0.tag, order:r0.order} : r0.prev, files2 = tagsOf(m.cid)[tgt.tag] || {};
+      const path = Object.keys(files2).filter(q => objName(q) === m.obj && (q.split('/')[1] === m.fab || q.split('/')[1] === 'ALL')).sort((a, b) => (b.split('/')[1] === m.fab) - (a.split('/')[1] === m.fab))[0] || ('MAJOR/' + m.fab + '/' + m.obj);
+      const id = String(++S.seq), o = {id:id, day:S.day, type:'Major', purpose:'rollback', cid:m.cid, fab:m.fab, tag:tgt.tag || '部署前備份', cp:m.cp, sign:'待簽核', closed:false, log:[], src:null, dkeep:false,
+        exc:m.exc ? {reason:m.reason.trim(), archive:L, target:tgt.tag} : null,
+        objs:[{path:path, obj:m.obj, kind:KNAME[kindOfContent(tgt.key)], newKey:tgt.key, prepared:L, st:'Wait', baseline:null, runs:0, hold:false, blk:null, note:''}]};
+      log(o, 'eng', '開單（退版）：' + m.cid + ' · ' + m.fab + ' · ' + m.obj + ' · ' + m.cp);
+      if (m.exc){
+        log(o, 'sys', m.fab + ' 線上有流程外修改 [[' + hashOf(L) + ']]，不是 Auto DDL 最後部署的 [[' + hashOf(r0.key) + ']]（Tag ' + r0.tag + '）。流程外的內容已完整存檔在這張單');
+        log(o, 'eng', '例外退版：選擇退回' + (m.target === 'rec' ? 'Auto DDL 最後部署的 Tag ' + tgt.tag : '單號 ' + tgt.order + ' 部署前備份（' + PL(tgt) + '）') + ' [[' + hashOf(tgt.key) + ']]。原因：' + m.reason.trim());
+      } else log(o, 'sys', '退回單號 ' + r0.prev.order + ' 部署前的自動備份 [[' + hashOf(r0.prev.key) + ']]（' + PL(r0.prev) + '）；目前線上 [[' + hashOf(L) + ']]（Tag ' + r0.tag + '）。退版不審內容');
+      S.orders.unshift(o); S.sel = id; S.modal = null; S.page = 'list'; S.flt = 'open';
+      r = ok('已開立' + (m.exc ? '例外' : '') + '退版單 ' + id + '，等待主管簽核');
+    }
+  }
+  else if (name === 'flt'){ S.flt = arg; S.page = 'list'; }
+  else if (name === 'mv'){ const a = arg.split(':'), i = +a[0], j = i + (+a[1]), F = S.form.files; if (j >= 0 && j < F.length){ const t = F[i]; F[i] = F[j]; F[j] = t; } render(); const b = document.querySelector('[data-do="mv"][data-arg="' + j + ':' + a[1] + '"]'); if (b && !b.disabled) b.focus(); return; }
+  else if (name === 'confirmRun') S.modal = {kind:'confirm', id:o.id};
+  else if (name === 'doRunAll'){
+    S.modal = null;
+    const list = o.objs.map((x, i) => i).filter(i => o.objs[i].st !== 'Success');
+    let n = 0;
+    for (const i of list){ r = runObj(o, i); if (!r.ok) break; n++; }
+    if (r && r.ok) r = ok('已依序執行 ' + n + ' 個物件，全部 Success');
+    else if (r) r = no((n ? '已成功 ' + n + ' 個；' : '') + r.msg + '，後面的物件沒有執行');
+  }
+  else if (name === 'restoreAll'){
+    let n = 0;
+    for (let i = 0; i < o.objs.length; i++){ if (o.objs[i].st !== 'Success') continue; r = restoreObj(o, i); if (!r.ok) break; n++; }
+    if (r && r.ok) r = ok('已還原 ' + n + ' 個物件到基準');
+  }
+  else if (name === 'tools') S.tools = !S.tools;
+  else if (name === 'role'){ S.role = arg; toast(); }
+  else if (name === 'next') S.next = arg;
+  else if (name === 'marks') S.marks = !S.marks;
+  else if (name === 'mrule') S.mrule = arg;
+  else if (name === 'tick'){ S.day++; r = ok('日期前進到 ' + dl(S.day)); }
+  else if (name === 'tamper'){ const k = liveOf(S.tcid, S.tfab, S.tobj), MK = '-- 線上直接修改（原型模擬）'; if (!k || src(k).join('\n').indexOf(MK) >= 0) r = no('這個物件已經被直接修改過了'); else { setLive(S.tcid, S.tfab, S.tobj, intern(src(k).join('\n') + '\n' + MK)); r = ok('有人直接修改了 ' + S.tfab + ' 的 ' + S.tobj); } }
+  else if (name === 'reset'){ const t = S.tools; S = initState(); S.tools = t; r = ok('已復原至初始狀態'); }
+  else if (name === 'create'){ r = createOrder(); if (r.ok){ S.page = 'list'; S.flt = 'open'; S.form = {type:S.form.type, cid:'', fab:'', cp:'', purpose:'keep', tag:'', files:[]}; } }
+  if (r) toast(r);
+  render();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest ? e.target.closest('[data-do]') : null;
+  if (!t || t.disabled) return;
+  if (t.dataset.do === 'mclose' && t.classList.contains('modal-bg') && e.target !== t) return;
+  e.stopPropagation();
+  act(t.dataset.do, t.dataset.arg);
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t && t.dataset && t.dataset.bind === 'etext'){ const e = edState(); e.chg[e.cur] = t.value; const c = $('edchk'); if (c) c.innerHTML = edChkHtml(e.cur); const g = $('edchg'); if (g) g.outerHTML = chgHtml(); return; }
+  if (t && t.dataset && t.dataset.bind === 'rbreason' && S.modal){ S.modal.reason = t.value; const m = S.modal, b = document.querySelector('[data-do="rbcreate"]'), can = m.cp && m.target && m.reason.trim(); if (b) b.disabled = !can; const w = $('rbwhy'); if (w) w.textContent = can ? '開單後送主管簽核。' : '請選擇版本、填寫原因和 Change Platform 單。'; return; }
+  if (t && t.dataset && t.dataset.bind === 'emsg'){ edState().msg = t.value; const b = document.querySelector('[data-do="mrsubmit"]'); if (b){ const chg = edChanged(); b.disabled = !(chg.length && chg.every(edReady) && t.value.trim() && S.role === 'eng'); const w = $('mrwhy'); if (w && !b.disabled) w.textContent = '合併後會打 ' + nextTag(edState().cid, edState().branch) + '。'; else if (w && !t.value.trim()) w.textContent = '請填寫 commit 說明。'; } return; }
+  if (!t || !t.dataset || t.dataset.bind !== 'q') return;
+  S.q = t.value; const pos = t.selectionStart; render();
+  const q = $('q'); if (q){ q.focus(); try { q.setSelectionRange(pos, pos); } catch (er) {} }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.modal){ S.modal = null; render(); } });
+document.addEventListener('change', e => {
+  const t = e.target, b = t && t.dataset && t.dataset.bind, f = S.form;
+  if (!b) return;
+  if (b === 'cid'){ f.cid = t.value; f.fab = ''; f.cp = ''; f.tag = ''; f.files = []; }
+  else if (b === 'fab'){ f.fab = t.value; f.cp = ''; f.tag = ''; f.files = []; }
+  else if (b === 'cp') f.cp = t.value;
+  else if (b === 'purpose') f.purpose = t.value;
+  else if (b === 'pirun') f.purpose = t.checked ? 'restore' : 'keep';
+  else if (b === 'tag'){ f.tag = t.value; f.files = []; }
+  else if (b === 'dir'){ filesFor(f).filter(x => x.indexOf(t.value) === 0 && fileCheck(f, x)[0] !== 0).forEach(x => { const i = f.files.indexOf(x); if (t.checked && i < 0) f.files.push(x); if (!t.checked && i >= 0) f.files.splice(i, 1); }); }
+  else if (b === 'file'){ const i = f.files.indexOf(t.value); if (t.checked && i < 0) f.files.push(t.value); if (!t.checked && i >= 0) f.files.splice(i, 1); }
+  else if (b === 'vcid') S.vcid = t.value;
+  else if (b === 'ecid'){ S.ed = {cid:t.value, branch:'', chg:{}, cur:'', msg:'', up:''}; }
+  else if (b === 'ebr'){ const e = edState(); e.branch = t.value; e.chg = {}; e.cur = ''; }
+  else if (b === 'eup') edState().up = t.value;
+  else if (b === 'rbcp'){ if (S.modal) S.modal.cp = t.value; }
+  else if (b === 'rbt'){ if (S.modal) S.modal.target = t.value; }
+  else if (b === 'rbreason') return;
+  else if (b === 'eurg') edState().urg = t.checked;
+  else if (b === 'erevert'){ const e = edState(); e.revert = e.revert || {}; if (t.checked) e.revert[e.cur] = t.value; else delete e.revert[e.cur]; }
+  else if (b === 'eseen'){ const e = edState(); e.seen = e.seen || {}; e.seen[e.cur] = t.checked; }
+  else if (b === 'etext' || b === 'emsg') return;
+  else if (b === 'efile'){
+    const file = t.files && t.files[0], e = edState(), sel = $('e-dir');
+    if (!file) return;
+    const dir = (sel && sel.value) || 'MAJOR/ALL', rd = new FileReader();
+    rd.onload = () => { const p = dir + '/' + file.name; e.chg[p] = String(rd.result).replace(/\r\n/g, '\n').replace(/\n+$/, ''); e.cur = p; e.up = dir; e.seen = e.seen || {}; e.seen[p] = false; toast(ok('已載入 ' + file.name + ' 到 /' + dir + (edFiles()[p] ? '（取代原檔，成為新版）' : '（新檔案）'))); render(); };
+    rd.readAsText(file); return;
+  }
+  else if (b === 'tcid'){ S.tcid = t.value; S.tfab = SYS[S.tcid].fabs[0]; S.tobj = Object.keys(S.live[S.tcid][S.tfab] || {})[0] || ''; }
+  else if (b === 'tfab'){ S.tfab = t.value; S.tobj = Object.keys(S.live[S.tcid][S.tfab] || {})[0] || ''; }
+  else if (b === 'tobj') S.tobj = t.value;
+  render();
+});
+function start(saved){ S = saved && saved.v === VERSION && Array.isArray(saved.orders) && saved.live ? saved : initState(); render(); }
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => S);
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : null);
+})();
+</script>
+</body>
+</html>
