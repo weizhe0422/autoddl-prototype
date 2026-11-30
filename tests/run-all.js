@@ -3,7 +3,7 @@
  * 任何一項沒過，結束代碼就是 1。
  */
 const { spawnSync } = require('child_process'), path = require('path');
-const files = ['rules', 'flow', 'offline', 'mixed', 'rollback', 'template', 'slides'].map(n => n + '.test.js');
+const files = ['rules', 'flow', 'offline', 'mixed', 'rollback', 'template', 'slides', 'v2'].map(n => n + '.test.js');
 let failed = 0;
 const summary = [];
 for (const f of files){

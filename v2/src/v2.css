@@ -1,0 +1,105 @@
+/* 第二版介面的樣式：沿用現在這版的顏色、字型和元件（按鈕、標籤、視窗），只加上新的版面 */
+body.v2{min-height:100vh}
+.vtop{position:sticky;top:0;z-index:20;min-height:52px;background:var(--card);border-bottom:1px solid var(--rule);display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:6px 18px}
+.vtop b{font-size:18px;font-family:var(--serif)}
+.vtop .logo{width:22px;height:22px;border-radius:6px;background:var(--brand)}
+.vnav{display:flex;gap:4px;margin-left:12px;overflow-x:auto}
+.vnav button{appearance:none;border:0;background:transparent;padding:8px 12px;border-radius:8px;cursor:pointer;color:var(--ink2);white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
+.vnav button[aria-current="page"]{background:var(--brand);color:var(--on-brand)}
+.vnav .n{background:var(--brand);color:var(--on-brand);border-radius:999px;font-size:12px;min-width:20px;padding:0 6px;text-align:center}
+.vnav button[aria-current="page"] .n{background:var(--on-brand);color:var(--brand)}
+.vtop .who{margin-left:auto;font-size:13px;color:var(--quiet)}
+.vback{font-size:13px;color:var(--quiet)}
+.vmain{max-width:1100px;margin:0 auto;padding:18px;display:flex;flex-direction:column;gap:14px}
+body.vdrawn .vmain{margin-right:min(460px,45vw)}
+.vhead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;justify-content:space-between}
+.vhead h1{font:600 26px/1.25 var(--serif);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vhead h1 .mono{font-size:.85em}
+.vacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.vcard{display:flex;flex-direction:column;gap:6px}
+.vcard h2{margin:0;font:600 16px/1.4 var(--sans)}
+.vcard .vacts{margin-top:auto;padding-top:6px}
+.vlink{cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.vlink:hover{text-decoration-color:var(--brand)}
+.vstep h2 .num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--brand);color:var(--on-brand);font-size:13px}
+.vtickets{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.vrow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:4px 0 10px}
+.vrow label,.vrow .lb{font-weight:500}
+.vrow select,.vrow input[type=text]{padding:7px 10px;border:1px solid var(--quiet);border-radius:8px;background:var(--raise);min-width:0}
+.vrow input[type=text]{flex:1 1 280px}
+.segr2{display:inline-flex;gap:12px;flex-wrap:wrap}
+.vplan{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vplan li{display:grid;grid-template-columns:28px minmax(120px,1fr) minmax(0,1.6fr) auto;gap:4px 12px;align-items:center;background:var(--raise);border:1px solid var(--rule);border-radius:8px;padding:8px 10px}
+.vplan li > .sub:last-of-type{grid-column:2 / -1}
+.vplan li.w{border-color:var(--wait)}
+.vplan .vmv{grid-column:4;grid-row:1;display:flex;gap:4px}
+.vadj{display:flex;flex-direction:column;gap:4px;margin:8px 0;padding:10px;border:1px dashed var(--rule);border-radius:8px}
+.vskip{margin:8px 0}
+.vskip summary{cursor:pointer;color:var(--quiet)}
+.vskip ul{margin:6px 0;padding-left:20px;font-size:13px}
+.vfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.vfoot .sp{flex:1}
+.vfile{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--quiet);border-radius:8px;padding:6px 12px;cursor:pointer;background:var(--raise)}
+.vfile input{max-width:220px}
+.vchk{display:flex;gap:8px;align-items:center;margin:8px 0}
+.vdiff{max-height:320px;overflow:auto;background:var(--raise);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;margin:6px 0;font:12.5px/1.5 var(--mono)}
+.vdiff span{display:block;white-space:pre}
+.vdiff .dl.a{background:var(--ok-soft)}
+.vdiff .dl.d{background:var(--no-soft)}
+.vmrs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.vmrs li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-bottom:1px solid var(--rule);padding:6px 0}
+.proto{display:inline-flex;gap:6px}
+.proto .btn{border-style:dashed}
+.vex{margin:10px 0}
+.vmore{position:relative}
+.vmore summary{cursor:pointer;list-style:none;padding:7px 12px;border-radius:8px;color:var(--quiet)}
+.vmore summary::-webkit-details-marker{display:none}
+.vmore[open] > div{position:absolute;right:0;top:100%;z-index:5;display:flex;flex-direction:column;gap:6px;background:var(--raise);border:1px solid var(--rule);border-radius:10px;padding:8px;min-width:220px;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.vobj{margin-top:12px}
+.vobj td,.vobj th,.vlist td,.vlist th,.vver td,.vver th{padding:8px 8px;border-bottom:1px solid var(--rule);vertical-align:middle}
+.vrowc{cursor:pointer}
+.vrowc:hover,.vrowc.sel{background:var(--turn)}
+.vrowc.bad td:first-child{box-shadow:inset 3px 0 0 var(--no)}
+.vrowc:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.vhint{margin-top:6px}
+.vtl{list-style:none;margin:0;padding:0}
+.vtl li{display:grid;grid-template-columns:92px 72px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--rule);font-size:13.5px}
+.vtl .t{font-family:var(--mono);font-size:12.5px;color:var(--quiet)}
+.vtl .w{font-weight:600}
+.vdraw{position:fixed;top:52px;right:0;bottom:0;width:min(460px,100vw);z-index:30;background:var(--bg);border-left:1px solid var(--rule);box-shadow:-8px 0 24px rgba(0,0,0,.08);display:flex;flex-direction:column}
+.vdraw header{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--rule);background:var(--card)}
+.vdbody{padding:12px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.vdbody h3{font-size:14px;margin-top:6px}
+.vdbody .acts{display:flex;flex-wrap:wrap;gap:8px}
+.vs{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 10px;margin:0}
+.vs dt{color:var(--quiet);font-size:13px}
+.vs dd{margin:0;word-break:break-all}
+.vev h2{justify-content:space-between}
+.vq{border-top:1px solid var(--rule);padding:10px 0}
+.vq h3{font-size:15px;margin-bottom:4px}
+.vq ul{margin:0;padding-left:20px}
+.vcell{appearance:none;border:1px solid var(--rule);background:var(--raise);border-radius:8px;padding:6px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:120px;text-align:left}
+.vcell.ok{border-left:4px solid var(--ok)}
+.vcell.busy{border-left:4px solid var(--wait);background:var(--wait-soft)}
+.vcell.drift{border-left:4px solid var(--no);background:var(--no-soft)}
+.vcell.sel{outline:2px solid var(--brand)}
+.vprob{display:flex;flex-direction:column;gap:8px}
+.vprob > div{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.vlead{font:600 18px/1.4 var(--serif);margin-bottom:10px}
+.kpis div.kpi{cursor:default}
+.vexl{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+@media (max-width:900px){
+  body.vdrawn .vmain{margin-right:auto}
+  .vdraw{top:auto;height:75vh;border-left:0;border-top:1px solid var(--rule)}
+  .vplan li{grid-template-columns:28px minmax(0,1fr)}
+  .vplan li > *{grid-column:2}
+  .vplan li .ord{grid-column:1;grid-row:1}
+  .vplan .vmv{grid-column:2;grid-row:auto}
+  .vtl li{grid-template-columns:80px minmax(0,1fr)}
+  .vtl li > span:last-child{grid-column:1 / -1}
+}
+@media print{
+  .vtop,.vdraw,#layer,.btn{display:none!important}
+  body.vdrawn .vmain{margin-right:auto}
+}
