@@ -76,12 +76,12 @@ window.DECK = {
         { title: "一般修改走 GitLab", text: "合併後平台自動遞增版號並打 Tag" },
         { title: "退版不用 MR", text: "退回部署前備份，不審內容" } ] },
 
-    { type: "demo", kicker: "3 · 開單", title: "平台帶入，人只決定順序",
+    { type: "demo", kicker: "3 · 開單", title: "一個入口，平台帶入，人只決定順序",
       scene: "open", box: [880, 760],
       notes: [
         { mark: "cp",    title: "只列合法的 CP 單", text: "這個 CID、這個廠、還沒過期的單" },
         { mark: "tree",  title: "檔案先和線上比對", text: "和線上相同的不能勾，別廠的資料夾直接隱藏" },
-        { mark: "order", title: "排執行順序", text: "被依賴的物件排前面，執行時照這個建議" } ] },
+        { mark: "order", title: "排執行順序", text: "被依賴的物件排前面；資料表固定先執行" } ] },
 
     { type: "demo", kicker: "4 · 簽核", title: "主管簽核，看的是和線上的差異",
       scene: "sign", box: [1080, 560],
@@ -93,7 +93,7 @@ window.DECK = {
       scene: "order", box: [960, 740],
       notes: [
         { mark: "next", title: "下一步建議下一個物件", text: "照開單順序，Fail 的優先重跑" },
-        { mark: "fail", title: "Fail 已自動還原", text: "Major 失敗時平台自動回到基準" },
+        { mark: "fail", title: "Fail 已自動還原", text: "程式物件失敗時，平台自動回到基準" },
         { mark: "run",  title: "任一列都能單獨 Run", text: "跳過順序也可以，但會記進紀錄" } ] },
 
     { type: "demo", kicker: "5 · 執行", title: "被擋下時，一定有出口",
@@ -126,7 +126,7 @@ window.DECK = {
         "MR 實際由誰審查、在 GitLab 的哪個流程",
         "退版是否一定要 CP 單與主管簽核",
         "流程外修改要不要定期掃描、主動通知",
-        "Table 異動要不要提供還原與退版；Package 算不算 Major",
+        "資料表要不要提供還原與退版；Package 歸在程式物件還是另外處理",
         "正式版接 DBA API，取代原型的模擬結果" ] },
 
     { type: "end",

@@ -414,7 +414,7 @@ input[type=text]{border-radius:8px;border:1px solid var(--ink2);background:var(-
 <script>
 (function(){
 'use strict';
-const VERSION = 11;
+const VERSION = 12;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
 const $ = id => document.getElementById(id);
 const ok = (m, x) => Object.assign({ok:true, msg:m}, x || {}), no = m => ({ok:false, msg:m});
@@ -534,11 +534,17 @@ function expected(cid, fab, obj){
 const drifted = (cid, fab, obj) => { const L = liveOf(cid, fab, obj), e = expected(cid, fab, obj); return L !== null && e !== null && L !== e; };
 
 /* ================= 開單 ================= */
-const ENTRY_KINDS = {Major:['PROCEDURE', 'VIEW', 'FUNCTION'], Minor:['TABLE']};
+const ENTRY_KINDS = {MAJOR:['PROCEDURE', 'VIEW', 'FUNCTION'], MINOR:['TABLE']};
+const isTbl = x => kindOfContent(x.newKey) === 'TABLE';
+/* 畫面上不再用 Major／Minor：程式物件＝Procedure／View／Function，資料表＝Table */
+const typeOf = objs => { const t = objs.filter(isTbl).length, m = objs.length - t; return [m ? m + ' 個程式物件' : '', t ? t + ' 個資料表' : ''].filter(Boolean).join('、') || '—'; };
+const kindsOf = objs => { const t = objs.some(isTbl), m = objs.some(x => !isTbl(x)); return t && m ? '程式物件 + 資料表' : (t ? '資料表' : '程式物件'); };
+/* Table 一律排在前面：同一張單裡 Proc／View 依賴的 Table 要先成功 */
+const tablesFirst = (f, list) => list.filter(p => kindOfContent(tagsOf(f.cid)[f.tag][p]) === 'TABLE').concat(list.filter(p => kindOfContent(tagsOf(f.cid)[f.tag][p]) !== 'TABLE'));
 function filesFor(f){
   if (!f.cid || !f.fab || !f.tag) return [];
-  const root = f.type === 'Major' ? 'MAJOR/' : 'MINOR/', files = tagsOf(f.cid)[f.tag];
-  return Object.keys(files).filter(p => p.indexOf(root) === 0 && (p.indexOf(root + 'ALL/') === 0 || p.indexOf(root + f.fab + '/') === 0) && ENTRY_KINDS[f.type].indexOf(kindOfContent(files[p])) >= 0);
+  const files = tagsOf(f.cid)[f.tag];
+  return Object.keys(files).filter(p => { const seg = p.split('/'); return ENTRY_KINDS[seg[0]] && (seg[1] === 'ALL' || seg[1] === f.fab) && ENTRY_KINDS[seg[0]].indexOf(kindOfContent(files[p])) >= 0; });
 }
 /* 開單時對每個檔案做的檢查，回傳 [等級, 說明]：0 不能選、1 正常、2 提醒 */
 function fileCheck(f, path){
@@ -561,12 +567,13 @@ function createOrder(){
   const bad = f.files.filter(p => fileCheck(f, p)[0] === 0)[0];
   if (bad) return no(objName(bad) + ' 和線上相同，不需要部署');
   const id = String(++S.seq), files = tagsOf(f.cid)[f.tag];
-  const o = {id:id, day:S.day, type:f.type, purpose:f.purpose, cid:f.cid, fab:f.fab, tag:f.tag, cp:f.cp, sign:'待簽核', closed:false, log:[],
+  const o = {id:id, day:S.day, type:'', purpose:f.purpose, cid:f.cid, fab:f.fab, tag:f.tag, cp:f.cp, sign:'待簽核', closed:false, log:[],
     objs:f.files.map(p => ({path:p, obj:objName(p), kind:KNAME[kindOfContent(files[p])], newKey:files[p], prepared:liveOf(f.cid, f.fab, objName(p)), st:'Wait', baseline:null, runs:0, hold:false, blk:null, note:''}))};
   const src0 = (S.mrs || []).filter(m => m.st === 'merged' && m.cid === f.cid && m.tag === f.tag)[0];
   o.src = src0 ? {id:src0.id, by:src0.by, rev:src0.rev, urg:src0.urg, msg:src0.msg, revert:Object.values(src0.revert || {})} : null;
   o.dkeep = f.tag[0] === 'D' && f.purpose === 'keep';
-  log(o, 'eng', '開單：' + o.type + '，' + PN(o.purpose) + '，' + o.cid + ' · ' + o.fab + ' · Tag ' + o.tag + ' · ' + o.cp);
+  o.type = kindsOf(o.objs);
+  log(o, 'eng', '開單：' + typeOf(o.objs) + '，' + PN(o.purpose) + '，' + o.cid + ' · ' + o.fab + ' · Tag ' + o.tag + ' · ' + o.cp);
   log(o, 'sys', '讀取 ' + o.fab + ' 線上內容並比對：' + o.objs.length + ' 個物件有差異' + (o.objs.some(x => drifted(o.cid, o.fab, x.obj)) ? '；有物件的線上內容不是最後部署的版本' : ''));
   log(o, 'sys', o.src ? 'Tag ' + o.tag + ' 來自 Auto DDL MR !' + o.src.id + '：' + o.src.msg + '（' + o.src.by + ' 修改，' + o.src.rev + ' 審核）' : 'Tag ' + o.tag + ' 是在 GitLab 建立的');
   if (o.dkeep) log(o, 'sys', '正式上線使用 develop Tag ' + o.tag + '（緩衝期允許，主管簽核時會看到）');
@@ -584,7 +591,7 @@ function runChecks(o, x){
     [cp.day === S.day ? 1 : 0, cp.day === S.day ? o.cp + ' 的執行日是今天' : o.cp + ' 的執行日是 ' + dl(cp.day) + '，今天是 ' + dl(S.day)],
     [L === pre ? 1 : 0, L === pre ? o.fab + ' 線上內容和開單時比對的相同 ' + hx(L) : o.fab + ' 線上內容 ' + hx(L) + ' 和開單時比對的 ' + hx(pre) + ' 不同'],
     [h ? 0 : 1, h ? '單號 ' + h.id + ' 正在使用 ' + x.obj : '沒有其他單正在使用 ' + x.obj]
-  ];
+  ].concat(!isTbl(x) && o.objs.some(y => isTbl(y) && y.st !== 'Success') ? [[0, '同一張單的資料表還沒全部成功：' + o.objs.filter(y => isTbl(y) && y.st !== 'Success').map(y => y.obj).join('、') + ' 要先執行']] : []);
 }
 function runObj(o, i){
   if (S.role !== 'eng') return no('Run 由工程師操作');
@@ -601,14 +608,15 @@ function runObj(o, i){
     return ok(x.obj + ' 執行成功');
   }
   x.st = 'Fail';
-  if (o.type === 'Major'){ setLive(o.cid, o.fab, x.obj, x.baseline); x.note = '已自動還原到基準'; log(o, 'eng', 'Run ' + x.obj + '：Fail'); log(o, 'sys', x.obj + ' 物件 INVALID，立即用基準 ' + hx(x.baseline) + ' 自動還原'); }
+  if (!isTbl(x)){ setLive(o.cid, o.fab, x.obj, x.baseline); x.note = '已自動還原到基準'; log(o, 'eng', 'Run ' + x.obj + '：Fail'); log(o, 'sys', x.obj + ' 物件 INVALID，立即用基準 ' + hx(x.baseline) + ' 自動還原'); }
   else { x.note = ''; log(o, 'eng', 'Run ' + x.obj + '：Fail（DBA API 回傳錯誤）'); }
-  return no(x.obj + ' 執行失敗' + (o.type === 'Major' ? '，已自動還原到基準' : '') + '；修正後可以再按 Run');
+  return no(x.obj + ' 執行失敗' + (!isTbl(x) ? '，已自動還原到基準' : '') + '；修正後可以再按 Run');
 }
 function restoreObj(o, i){
   if (S.role !== 'eng') return no('還原由工程師操作');
   const x = o.objs[i];
-  if (o.type !== 'Major' || x.st !== 'Success' || o.closed) return no('這個物件現在不能還原');
+  if (isTbl(x)) return no('資料表不提供還原（待決議）');
+  if (x.st !== 'Success' || o.closed) return no('這個物件現在不能還原');
   if (liveOf(o.cid, o.fab, x.obj) !== x.newKey){
     x.hold = true; log(o, 'sys', x.obj + ' 還原前核對擋下：' + o.fab + ' 線上內容 ' + hx(liveOf(o.cid, o.fab, x.obj)) + ' 不是這張單部署的 ' + hx(x.newKey) + '，送主管決定');
     return no('線上內容被改過，平台沒有直接覆蓋，已送主管決定');
@@ -687,8 +695,7 @@ function sideHtml(){
   return '<button class="nl" type="button" data-do="page" data-arg="list"' + cur('list') + '>Order List' + (n ? '<span class="n" aria-label="輪到你 ' + n + ' 件">' + n + '</span>' : '') + '</button>' +
     '<button class="nl" type="button" data-do="page" data-arg="files"' + cur('files') + '>檔案與 MR' + ((S.mrs || []).filter(m => m.st === 'review' || (m.st === 'rejected' && S.role === 'eng')).length ? '<span class="n q">' + S.mrs.filter(m => m.st === 'review' || (m.st === 'rejected' && S.role === 'eng')).length + '</span>' : '') + '</button>' +
     '<button class="nl" type="button" data-do="page" data-arg="ver"' + cur('ver') + '>版本現況</button><span class="sp"></span>' +
-    '<button class="na2" type="button" data-do="page" data-arg="major"' + cur('major') + '>＋ Proc/View 開單</button>' +
-    '<button class="na2" type="button" data-do="page" data-arg="minor"' + cur('minor') + '>＋ Table 開單</button>';
+    '<button class="na2" type="button" data-do="page" data-arg="open"' + cur('open') + '>＋ 開單</button>';
 }
 
 /* ---------- 每張單的「計畫」：每個物件要做什麼（新增／修改）、差幾行 ---------- */
@@ -705,7 +712,7 @@ function planSummary(o){
 function nextOf(o){
   const me = S.role, pend = o.objs.filter(x => x.st !== 'Success'), done = o.objs.filter(x => x.st === 'Success');
   if (o.closed) return {who:'', text:'這張單已結案。', acts:[]};
-  if (o.sign === '已退單') return {who:'eng', text:'這張單已退單。要修改內容，請重新開立 Auto DDL 單。', acts:me === 'eng' ? [['page', o.type === 'Major' ? 'major' : 'minor', '重新開單', 'go']] : []};
+  if (o.sign === '已退單') return {who:'eng', text:'這張單已退單。要修改內容，請重新開立 Auto DDL 單。', acts:me === 'eng' ? [['page', 'open', '重新開單', 'go']] : []};
   if (o.sign === '待簽核') return {who:'mgr', text:me === 'mgr' ? (o.purpose === 'rollback' ? (o.exc ? '這是例外退版：' + o.fab + ' 線上有流程外修改，工程師選擇退回 Tag ' + o.tag + '。原因：' + o.exc.reason + '。流程外內容已存檔。' : '這是退版單：退回單號 ' + o.objs[0].obj + ' 上次部署前自動備份的版本，不審內容，確認要退版後簽核。') : '請看下方每個物件的差異與檢查，再簽核或退單。') + (o.dkeep ? '注意：這張正式上線用的是 develop Tag ' + o.tag + '。' : '') + (o.src && o.src.urg ? '這個 Tag 來自緊急修正。' : '') : '等待主管簽核。簽核後才能執行。',
     acts:me === 'mgr' ? [['sign', 'ok', '簽核', 'go'], ['sign', 'no', '退單', '']] : []};
   const held = o.objs.filter(x => x.hold);
@@ -738,7 +745,7 @@ function homeHtml(){
   if (!td.length) h += '<p class="empty">目前沒有需要你處理的單。</p>';
   else {
     h += '<div class="tbl"><table><thead><tr><th>單號</th><th>系統</th><th>廠</th><th>類型</th><th>下一步</th><th></th></tr></thead><tbody>';
-    td.forEach(t => { const o = t[0]; h += '<tr><td class="mono">' + o.id + '</td><td><span class="mono">' + o.cid + '</span> <span class="sub">' + esc(SYS[o.cid].name) + '</span></td><td class="mono">' + o.fab + '</td><td>' + o.type + ' · ' + PN(o.purpose) + '</td><td>' + esc(t[1].acts[0][2]) + '</td><td><button class="btn go" type="button" data-do="openOrder" data-arg="' + o.id + '">開啟</button></td></tr>'; });
+    td.forEach(t => { const o = t[0]; h += '<tr><td class="mono">' + o.id + '</td><td><span class="mono">' + o.cid + '</span> <span class="sub">' + esc(SYS[o.cid].name) + '</span></td><td class="mono">' + o.fab + '</td><td>' + kindsOf(o.objs) + ' · ' + PN(o.purpose) + '</td><td>' + esc(t[1].acts[0][2]) + '</td><td><button class="btn go" type="button" data-do="openOrder" data-arg="' + o.id + '">開啟</button></td></tr>'; });
     h += '</tbody></table></div>';
   }
   return h + '</section>';
@@ -783,7 +790,7 @@ function listHtml(){
 
 function detailHtml(o){
   const cp = cpOf(o), nx = nextOf(o), mine = nx.who === S.role;
-  let h = '<section class="card detail" id="detail"><div class="dhead"><div><h2 style="margin:0">' + o.type + ' change · 單號 <span class="mono">' + o.id + '</span></h2><p class="sub"><span class="mono">' + o.cid + '</span> ' + esc(SYS[o.cid].name) + ' · <span class="mono">' + o.fab + '</span> · Tag <span class="mono">' + o.tag + '</span> · ' + PN(o.purpose) + ' · <span class="mono">' + o.cp + '</span>（執行日 ' + dl(cp.day) + '）</p>' +
+  let h = '<section class="card detail" id="detail"><div class="dhead"><div><h2 style="margin:0">' + kindsOf(o.objs) + ' · 單號 <span class="mono">' + o.id + '</span></h2><p class="sub"><span class="mono">' + o.cid + '</span> ' + esc(SYS[o.cid].name) + ' · <span class="mono">' + o.fab + '</span> · Tag <span class="mono">' + o.tag + '</span> · ' + PN(o.purpose) + ' · <span class="mono">' + o.cp + '</span>（執行日 ' + dl(cp.day) + '）</p>' +
     '<p class="srcl">' + (o.src ? '來源 <b class="mono">MR !' + o.src.id + '</b> ' + esc(o.src.msg) + ' · ' + esc(o.src.by) + ' 修改 · ' + esc(o.src.rev) + ' 審核' + (o.src.urg ? ' <span class="pill no">緊急修正</span>' : '') + (o.src.revert && o.src.revert.length ? ' <span class="pill wait">恢復舊版 ' + o.src.revert.join('、') + '</span>' : '') : '來源：Tag 在 GitLab 建立') +
     (o.dkeep ? ' <span class="pill wait">正式上線使用 develop Tag</span>' : '') + '</p>' +
     (o.exc ? '<p class="srcl"><span class="pill no">例外退版</span> 原因：' + esc(o.exc.reason) + ' · 流程外內容 <span class="mono">' + hashOf(o.exc.archive) + '</span> 已存檔 <button class="link" type="button" data-do="arc">檢視存檔</button></p>' : '') + '</div>' + stageBar(o) + '</div>';
@@ -794,11 +801,11 @@ function detailHtml(o){
   h += '<div class="tbl"><table class="objt"><thead><tr><th>順序</th><th>狀態</th><th>物件</th><th>動作</th><th>差異</th><th>還原基準</th><th>操作</th></tr></thead><tbody>';
   o.objs.forEach((x, i) => {
     const p = planOf(x), active = !o.closed && o.sign === '已簽核';
-    const canRun = active && x.st !== 'Success' && S.role === 'eng', canRes = active && o.type === 'Major' && x.st === 'Success' && !x.hold && S.role === 'eng';
+    const canRun = active && x.st !== 'Success' && S.role === 'eng', canRes = active && !isTbl(x) && x.st === 'Success' && !x.hold && S.role === 'eng';
     const isNext = canRun && o.objs.filter(y => y.st !== 'Success')[0] === x;
     h += '<tr><td class="ord">' + (i + 1) + '</td><td><span class="st ' + x.st + '">' + x.st + '</span></td><td><span class="mono">/' + esc(x.path) + '</span><span class="sub2">' + x.kind + (x.runs ? ' · 已執行 ' + x.runs + ' 次' : '') + (x.note ? ' · ' + esc(x.note) : '') + '</span></td>' +
       '<td>' + p.action + '</td><td class="mono nowrap"><span class="plus">+' + p.add + '</span> <span class="minus">−' + p.del + '</span> <button class="link" type="button" data-do="diff" data-arg="' + i + '">比對線上</button></td>' +
-      '<td class="mono">' + (o.type === 'Major' ? (x.baseline !== null ? hashOf(x.baseline) : '<span class="sub">第一次執行前擷取</span>') : '<span class="sub">Table 不適用</span>') + '</td>' +
+      '<td class="mono">' + (!isTbl(x) ? (x.baseline !== null ? hashOf(x.baseline) : '<span class="sub">第一次執行前擷取</span>') : '<span class="sub">資料表不適用</span>') + '</td>' +
       '<td><div class="rowacts">' + (canRun ? '<button class="btn sm' + (isNext ? ' go' : '') + '" type="button" data-do="run" data-arg="' + i + '">' + (x.st === 'Fail' ? '重新 Run' : 'Run') + '</button>' : '') +
       (canRes ? '<button class="btn sm" type="button" data-do="restore" data-arg="' + i + '">還原</button>' : '') +
       '<button class="btn sm ghost" type="button" data-do="preview" data-arg="' + i + '">SQL</button></div>' + (!active && !o.closed && S.role === 'eng' && o.sign === '待簽核' && i === 0 ? '<span class="sub2">簽核後才能 Run</span>' : '') + '</td></tr>';
@@ -807,7 +814,7 @@ function detailHtml(o){
     if (x.hold) h += '<tr class="sub-row"><td></td><td colspan="6"><div class="box w"><b>還原前核對擋下 ' + sop('例外也走流程') + '</b><span>' + o.fab + ' 線上內容 ' + chipH(liveOf(o.cid, o.fab, x.obj)) + ' 不是這張單部署的 ' + chipH(x.newKey) + '，平台沒有直接覆蓋，送主管決定。</span></div></td></tr>';
   });
   h += '</tbody></table></div>';
-  if (!o.closed && o.sign === '已簽核' && S.role === 'eng') h += '<p class="why">每個物件可以單獨 Run 或還原，和「下一步」是同一套就緒檢查。沒照開單順序執行時會記在紀錄裡。' + (o.type === 'Minor' ? 'Table 異動不提供還原（待決議）。' : '') + '</p>';
+  if (!o.closed && o.sign === '已簽核' && S.role === 'eng') h += '<p class="why">每個物件可以單獨 Run 或還原，和「下一步」是同一套就緒檢查。沒照開單順序執行時會記在紀錄裡。' + (o.objs.some(isTbl) ? '資料表不提供還原（待決議）。' : '') + '</p>';
   return h + '</section>';
 }
 
@@ -954,14 +961,14 @@ function mrHtml(){
       (m.st === 'review' ? (m.urg ? (S.role === 'mgr' ? '<button class="btn sm" type="button" data-do="mrdiff" data-arg="' + m.id + '">看差異</button><button class="btn sm go" type="button" data-do="mrmerge" data-arg="' + m.id + '">審核通過並合併</button><button class="btn sm" type="button" data-do="mrreject" data-arg="' + m.id + '">退回</button>' : '<span class="sub">等主管審核</span>') :
         '<button class="btn sm proto" type="button" data-do="mrmerge" data-arg="' + m.id + '">原型：模擬 GitLab 通過</button><button class="btn sm proto" type="button" data-do="mrreject" data-arg="' + m.id + '">原型：模擬退回</button>') :
        m.st === 'rejected' ? (S.role === 'eng' ? '<button class="btn sm go" type="button" data-do="mrfix" data-arg="' + m.id + '">繼續修改</button>' : '') : m.st === 'closed' ? '' :
-        types.map(r => '<button class="btn sm go" type="button" data-do="mruse" data-arg="' + m.id + ':' + r + '">用 ' + m.tag + ' 開 ' + (r === 'MAJOR' ? 'Proc/View' : 'Table') + ' 單</button>').join('')) + '</div></td></tr>';
+        '<button class="btn sm go" type="button" data-do="mruse" data-arg="' + m.id + '">用 ' + m.tag + ' 開單</button>') + '</div></td></tr>';
   });
   return h + '</tbody></table></div></section>';
 }
 
 /* ---------- 開單：同一頁、依序解鎖的四步，右邊即時顯示計畫 ---------- */
-function openHtml(type){
-  if (S.form.type !== type) S.form = {type:type, cid:'', fab:'', cp:'', purpose:'keep', tag:'', files:[]};
+function openHtml(){
+  if (!S.form) S.form = {type:'', cid:'', fab:'', cp:'', purpose:'keep', tag:'', files:[]};
   const f = S.form, sys = f.cid ? SYS[f.cid] : null;
   if (f.cid && f.fab && f.cp && !f.tag && f.want && tagsOf(f.cid)[f.want]) f.tag = f.want;
   const st1 = !!(f.cid && f.fab), st2 = st1 && !!f.cp, st3 = st2 && !!f.tag, st4 = st3 && f.files.length > 0;
@@ -975,7 +982,7 @@ function openHtml(type){
     if (!cps.length) b2 += '<p class="empty">這個 CID 在 ' + f.fab + ' 沒有可用的單。</p>';
     cps.forEach(c => { b2 += '<label><input type="radio" name="cp" data-bind="cp" value="' + c.id + '"' + (f.cp === c.id ? ' checked' : '') + '><span><b class="mono">' + c.id + '</b><em>執行日 ' + dl(c.day) + '</em></span></label>'; });
     b2 += '</div></div>';
-    b2 += type === 'Major' ? '<label class="pitog"><input type="checkbox" data-bind="pirun"' + (f.purpose === 'restore' ? ' checked' : '') + '><span><b>這是 PI Run，測試完要還原</b><em>不勾就是正式上線。勾了之後要全部還原到基準才能結案。</em></span></label>' : '';
+    b2 += '<label class="pitog"><input type="checkbox" data-bind="pirun"' + (f.purpose === 'restore' ? ' checked' : '') + '><span><b>這是 PI Run，測試完要還原</b><em>不勾就是正式上線。勾了之後要全部還原到基準才能結案；資料表不提供還原，所以 PI Run 不能包含資料表。</em></span></label>';
   }
   let b3 = '';
   if (st2){
@@ -985,26 +992,29 @@ function openHtml(type){
   }
   let b4 = '';
   if (st3){
-    const root = type === 'Major' ? 'MAJOR' : 'MINOR', all = filesFor(f), dirs = {};
-    all.forEach(x => { const d = x.split('/')[1]; (dirs[d] = dirs[d] || []).push(x); });
-    const ord = Object.keys(dirs).sort((a, c) => a === 'ALL' ? -1 : 1);
-    const selectable = x => fileCheck(f, x)[0] !== 0;
+    const all = filesFor(f), selectable = x => fileCheck(f, x)[0] !== 0;
     const box = (val, files, label) => {
       const fs = files.filter(selectable), n = fs.filter(x => f.files.indexOf(x) >= 0).length;
       return '<label class="dir"><input type="checkbox" data-bind="dir" value="' + esc(val) + '"' + (fs.length && n === fs.length ? ' checked' : '') + (n && n < fs.length ? ' data-mixed="1"' : '') + (fs.length ? '' : ' disabled') + '>' + FOLDER + label + '</label>';
     };
-    b4 += '<p class="sub">每個檔案都已和 ' + f.fab + ' 線上的物件比對過；和線上相同的不能選。' + sop('事實來自線上') + '</p><ul class="tree"><li>' + box(root + '/', all, '/' + root) + '<ul>';
-    if (!ord.length) b4 += '<li><span class="sub">沒有可選的檔案。</span></li>';
-    ord.forEach(d => {
-      b4 += '<li>' + box(root + '/' + d + '/', dirs[d], d) + '<ul>';
-      dirs[d].forEach(x => {
-        const c = fileCheck(f, x), dis = c[0] === 0;
-        b4 += '<li class="' + (dis ? 'off' : '') + '"><label class="f"><input type="checkbox" data-bind="file" value="' + esc(x) + '"' + (f.files.indexOf(x) >= 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '>' + FILEI + '<span class="mono">' + esc(x.split('/').pop()) + '</span><span class="kind">' + KNAME[kindOfContent(tagsOf(f.cid)[f.tag][x])] + '</span>' +
-          '<span class="cmp pill ' + (c[0] === 0 ? 'na' : (c[0] === 2 ? 'wait' : 'ok')) + '">' + esc(c[1]) + '</span></label></li>';
+    b4 += '<p class="sub">程式物件（Procedure／View／Function）和資料表（Table）可以開在同一張單，平台依檔案內容判斷類型。每個檔案都已和 ' + f.fab + ' 線上的物件比對過；和線上相同的不能選。' + sop('平台帶入，不讓人選') + '</p><ul class="tree">';
+    if (!all.length) b4 += '<li><span class="sub">沒有可選的檔案。</span></li>';
+    ['MAJOR', 'MINOR'].forEach(root => {
+      const mine = all.filter(x => x.indexOf(root + '/') === 0); if (!mine.length) return;
+      const dirs = {}; mine.forEach(x => { const d = x.split('/')[1]; (dirs[d] = dirs[d] || []).push(x); });
+      b4 += '<li>' + box(root + '/', mine, '/' + root + ' <span class="kind">' + (root === 'MAJOR' ? '程式物件' : '資料表') + '</span>') + '<ul>';
+      Object.keys(dirs).sort((a, c) => a === 'ALL' ? -1 : 1).forEach(d => {
+        b4 += '<li>' + box(root + '/' + d + '/', dirs[d], d) + '<ul>';
+        dirs[d].forEach(x => {
+          const c = fileCheck(f, x), dis = c[0] === 0;
+          b4 += '<li class="' + (dis ? 'off' : '') + '"><label class="f"><input type="checkbox" data-bind="file" value="' + esc(x) + '"' + (f.files.indexOf(x) >= 0 ? ' checked' : '') + (dis ? ' disabled' : '') + '>' + FILEI + '<span class="mono">' + esc(x.split('/').pop()) + '</span><span class="kind">' + KNAME[kindOfContent(tagsOf(f.cid)[f.tag][x])] + '</span>' +
+            '<span class="cmp pill ' + (c[0] === 0 ? 'na' : (c[0] === 2 ? 'wait' : 'ok')) + '">' + esc(c[1]) + '</span></label></li>';
+        });
+        b4 += '</ul></li>';
       });
       b4 += '</ul></li>';
     });
-    b4 += '</ul></li></ul>';
+    b4 += '</ul>';
   }
   /* 右邊：即時的計畫摘要與開單前檢查 */
   const names = f.files.map(objName), dup = names.filter((n, i) => names.indexOf(n) !== i)[0];
@@ -1013,14 +1023,19 @@ function openHtml(type){
   f.files.forEach(p => { const c = fileCheck(f, p); if (c[0] === 2) ck.push([2, objName(p) + '：' + c[1]]); });
   const dblock = S.mrule === 'block' && f.tag && f.tag[0] === 'D' && f.purpose === 'keep';
   if (dblock) ck.push([0, '正式上線只能用 M Tag']);
-  const okAll = st4 && !dup && !dblock;
+  const piTbl = f.purpose === 'restore' && f.tag && f.files.some(p => kindOfContent(tagsOf(f.cid)[f.tag][p]) === 'TABLE');
+  if (piTbl) ck.push([0, 'PI Run 不能包含資料表（資料表不提供還原）']);
+  const nT = f.tag ? f.files.filter(p => kindOfContent(tagsOf(f.cid)[f.tag][p]) === 'TABLE').length : 0;
+  if (nT && nT < f.files.length) ck.push([1, '包含 ' + nT + ' 個資料表，會排在最前面先執行']);
+  const okAll = st4 && !dup && !dblock && !piTbl;
   let plan = '';
   if (f.files.length && st3){
     const files = tagsOf(f.cid)[f.tag];
     const N = f.files.length;
-    plan = '<div class="ordh"><b>執行順序</b><span class="sub">有相依時，被依賴的物件排前面</span></div><ol class="planlist">' + f.files.map((p, i) => { const L = liveOf(f.cid, f.fab, objName(p)), d = diffLines(L ? src(L) : [], src(files[p])); return '<li><span class="ord">' + (i + 1) + '</span><span class="mono">' + esc(objName(p)) + '<small>' + (L ? '修改' : '新增') + ' <span class="plus">+' + d.filter(z => z[0] === '+').length + '</span> <span class="minus">−' + d.filter(z => z[0] === '-').length + '</span></small></span><span class="mv"><button class="btn sm" type="button" data-do="mv" data-arg="' + i + ':-1" aria-label="' + esc(objName(p)) + ' 往前"' + (i ? '' : ' disabled') + '>↑</button><button class="btn sm" type="button" data-do="mv" data-arg="' + i + ':1" aria-label="' + esc(objName(p)) + ' 往後"' + (i < N - 1 ? '' : ' disabled') + '>↓</button></span></li>'; }).join('') + '</ol>';
+    const isT = p => kindOfContent(files[p]) === 'TABLE', sameK = (a, b) => isT(f.files[a]) === isT(f.files[b]);
+    plan = '<div class="ordh"><b>執行順序</b><span class="sub">有相依時，被依賴的物件排前面；資料表固定排在最前面</span></div><ol class="planlist">' + f.files.map((p, i) => { const L = liveOf(f.cid, f.fab, objName(p)), d = diffLines(L ? src(L) : [], src(files[p])); return '<li><span class="ord">' + (i + 1) + '</span><span class="mono">' + esc(objName(p)) + '<small>' + (L ? '修改' : '新增') + ' <span class="plus">+' + d.filter(z => z[0] === '+').length + '</span> <span class="minus">−' + d.filter(z => z[0] === '-').length + '</span></small></span><span class="mv"><button class="btn sm" type="button" data-do="mv" data-arg="' + i + ':-1" aria-label="' + esc(objName(p)) + ' 往前"' + (i && sameK(i, i - 1) ? '' : ' disabled') + '>↑</button><button class="btn sm" type="button" data-do="mv" data-arg="' + i + ':1" aria-label="' + esc(objName(p)) + ' 往後"' + (i < N - 1 && sameK(i, i + 1) ? '' : ' disabled') + '>↓</button></span></li>'; }).join('') + '</ol>';
   }
-  let h = '<div class="ph"><h1>' + (type === 'Major' ? 'Proc/View 開單（Major）' : 'Table 開單（Minor）') + '</h1><p class="sub">依序完成四步。右邊會即時顯示這張單會做什麼。</p></div><div class="wizard"><div class="wsteps">';
+  let h = '<div class="ph"><h1>開單</h1><p class="sub">依序完成四步。右邊會即時顯示這張單會做什麼。</p></div><div class="wizard"><div class="wsteps">';
   h += step(1, '選擇系統與廠區', st1, true, b1) + step(2, '選擇 Change Platform 單', st2, st1, b2) + step(3, '選擇 Tag', st3, st2, b3) + step(4, '勾選要部署的檔案', st4, st3, b4);
   h += '</div><aside class="card wsum"><h2>這張單會做什麼 ' + sop('計畫') + '</h2>' + ckList(ck) + plan +
     '<button class="btn go block" type="button" data-do="create"' + (okAll ? '' : ' disabled') + '>開立 Auto DDL 單</button><p class="why">' + (okAll ? '開單後送主管簽核。' : '完成左邊各步驟後才能開單。') + '</p></aside></div>';
@@ -1044,7 +1059,7 @@ function verHtml(){
       else p = '<span class="pill ok">和紀錄相同</span>';
       const canRb = r && r.prev && !hd && kindOfContent(r.prev.key) !== 'TABLE', dft = drifted(c, fb, o);
       h += '<td><div class="cell">' + chipH(L) + '<span class="sub">' + (r && r.tag ? 'Tag ' + r.tag + ' · 單號 ' + r.order : '沒有部署紀錄') + '</span>' + p +
-        (canRb && S.role === 'eng' ? (dft ? '<button class="btn sm rb x" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">線上有流程外修改，需要先決定</button>' : '<button class="btn sm rb" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">退回部署前備份' + (r.prev.tag ? ' ' + r.prev.tag : '（流程外版本）') + '</button>') : (r && r.prev && kindOfContent(r.prev.key) === 'TABLE' ? '<span class="sub">Table 不提供退版（待決議）</span>' : '')) + '</div></td>';
+        (canRb && S.role === 'eng' ? (dft ? '<button class="btn sm rb x" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">線上有流程外修改，需要先決定</button>' : '<button class="btn sm rb" type="button" data-do="rbopen" data-arg="' + c + '|' + fb + '|' + o + '">退回部署前備份' + (r.prev.tag ? ' ' + r.prev.tag : '（流程外版本）') + '</button>') : (r && r.prev && kindOfContent(r.prev.key) === 'TABLE' ? '<span class="sub">資料表不提供退版（待決議）</span>' : '')) + '</div></td>';
     });
     h += '</tr>';
   });
@@ -1097,7 +1112,7 @@ function layerHtml(){
       const list = o.objs.filter(x => x.st !== 'Success');
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="確認執行"><header><b>確認執行 · 單號 ' + o.id + ' ' + sop('執行前再看一次計畫') + '</b><button class="btn" type="button" data-do="mclose">取消</button></header><div class="cbody">' +
         '<p>將在 <b class="mono">' + o.fab + '</b>（' + o.cid + '）照開單時排的順序執行 ' + list.length + ' 個物件。每個物件執行前都會做就緒檢查；有一個失敗或被擋下就停下，後面的不會執行。</p><ol class="clist">' +
-        list.map(x => { const p = planOf(x); return '<li><span class="mono">' + esc(x.obj) + '</span><span>' + p.action + '</span><span class="mono"><span class="plus">+' + p.add + '</span> <span class="minus">−' + p.del + '</span></span><span class="sub">' + (o.type === 'Major' ? (x.baseline !== null ? '基準 ' + hashOf(x.baseline) : '執行前擷取基準') : '') + '</span></li>'; }).join('') + '</ol></div>' +
+        list.map(x => { const p = planOf(x); return '<li><span class="mono">' + esc(x.obj) + '</span><span>' + p.action + '</span><span class="mono"><span class="plus">+' + p.add + '</span> <span class="minus">−' + p.del + '</span></span><span class="sub">' + (!isTbl(x) ? (x.baseline !== null ? '基準 ' + hashOf(x.baseline) : '執行前擷取基準') : '') + '</span></li>'; }).join('') + '</ol></div>' +
         '<footer class="cfoot"><button class="btn" type="button" data-do="mclose">取消</button><button class="btn go" type="button" data-do="doRunAll">確認執行</button></footer></div></div>';
     } else if (m.kind === 'log'){
       h += '<div class="modal-bg" data-do="mclose"><div class="modal" role="dialog" aria-modal="true" aria-label="紀錄"><header><b>單號 ' + o.id + ' 的紀錄 ' + sop('每一步自動留下證據') + '</b><button class="btn" type="button" data-do="mclose">關閉</button></header><div class="log" style="padding:8px 16px;overflow:auto"><ol>';
@@ -1147,7 +1162,7 @@ function render(){
   document.body.classList.toggle('marks', !!S.marks);
   $('side').innerHTML = sideHtml();
   const dataErr = DATA_ERRORS.length ? '<section class="card" style="border:2px solid var(--no)"><h2>資料檔有 ' + DATA_ERRORS.length + ' 個問題</h2><ul>' + DATA_ERRORS.slice(0, 12).map(e => '<li>' + esc(e) + '</li>').join('') + '</ul></section>' : '';
-  $('main').innerHTML = dataErr + (S.page === 'home' ? homeHtml() : (S.page === 'list' ? listHtml() : (S.page === 'ver' ? verHtml() : S.page === 'files' ? filesHtml() : openHtml(S.page === 'major' ? 'Major' : 'Minor'))));
+  $('main').innerHTML = dataErr + (S.page === 'home' ? homeHtml() : (S.page === 'list' ? listHtml() : (S.page === 'ver' ? verHtml() : S.page === 'files' ? filesHtml() : openHtml())));
   $('layer').innerHTML = layerHtml();
   document.querySelectorAll('[data-mixed]').forEach(el => { el.indeterminate = true; });
 }
@@ -1160,7 +1175,7 @@ function toast(r){
 function act(name, arg){
   const o = order(S.sel);
   let r = null;
-  if (name === 'page'){ S.page = arg; toast(); }
+  if (name === 'page'){ S.page = arg === 'major' || arg === 'minor' ? 'open' : arg; toast(); }
   else if (name === 'select'){ S.sel = arg; toast(); }
   else if (name === 'run'){
     const i = +arg, skip = o.objs.slice(0, i).filter(y => y.st !== 'Success').map(y => y.obj);
@@ -1207,8 +1222,8 @@ function act(name, arg){
     r = ok('已把 MR !' + m.id + ' 的修改載回來。請在 IDE 修好後重新上傳，再送出');
   }
   else if (name === 'mruse'){
-    const a = arg.split(':'), m = S.mrs.filter(x => String(x.id) === a[0])[0], type = a[1] === 'MAJOR' ? 'Major' : 'Minor';
-    S.form = {type:type, cid:m.cid, fab:'', cp:'', purpose:'keep', tag:'', files:[], want:m.tag}; S.page = type === 'Major' ? 'major' : 'minor';
+    const m = S.mrs.filter(x => String(x.id) === String(arg).split(':')[0])[0];
+    S.form = {type:'', cid:m.cid, fab:'', cp:'', purpose:'keep', tag:'', files:[], want:m.tag}; S.page = 'open';
     r = ok('已帶入 ' + m.cid + ' 和 Tag ' + m.tag + '，選好廠區和 Change Platform 單後會自動選這個 Tag');
   }
   else if (name === 'rbopen'){ const a = arg.split('|'), cps = (CP[a[0]] || []).filter(c => c.fab === a[1] && c.day >= S.day); S.modal = {kind:'rb', exc:drifted(a[0], a[1], a[2]), target:'', reason:'', cid:a[0], fab:a[1], obj:a[2], cp:(cps.filter(c => c.day === S.day)[0] || cps[0] || {}).id || ''}; }
@@ -1232,7 +1247,7 @@ function act(name, arg){
     }
   }
   else if (name === 'flt'){ S.flt = arg; S.page = 'list'; }
-  else if (name === 'mv'){ const a = arg.split(':'), i = +a[0], j = i + (+a[1]), F = S.form.files; if (j >= 0 && j < F.length){ const t = F[i]; F[i] = F[j]; F[j] = t; } render(); const b = document.querySelector('[data-do="mv"][data-arg="' + j + ':' + a[1] + '"]'); if (b && !b.disabled) b.focus(); return; }
+  else if (name === 'mv'){ const a = arg.split(':'), i = +a[0], j = i + (+a[1]), F = S.form.files; if (j >= 0 && j < F.length && (kindOfContent(tagsOf(S.form.cid)[S.form.tag][F[i]]) === 'TABLE') === (kindOfContent(tagsOf(S.form.cid)[S.form.tag][F[j]]) === 'TABLE')){ const t = F[i]; F[i] = F[j]; F[j] = t; } render(); const b = document.querySelector('[data-do="mv"][data-arg="' + j + ':' + a[1] + '"]'); if (b && !b.disabled) b.focus(); return; }
   else if (name === 'confirmRun') S.modal = {kind:'confirm', id:o.id};
   else if (name === 'doRunAll'){
     S.modal = null;
@@ -1285,7 +1300,8 @@ document.addEventListener('change', e => {
   else if (b === 'purpose') f.purpose = t.value;
   else if (b === 'pirun') f.purpose = t.checked ? 'restore' : 'keep';
   else if (b === 'tag'){ f.tag = t.value; f.files = []; }
-  else if (b === 'dir'){ filesFor(f).filter(x => x.indexOf(t.value) === 0 && fileCheck(f, x)[0] !== 0).forEach(x => { const i = f.files.indexOf(x); if (t.checked && i < 0) f.files.push(x); if (!t.checked && i >= 0) f.files.splice(i, 1); }); }
+  else if (b === 'dir' || b === 'file'){ (b === 'dir' ? (() => { filesFor(f).filter(x => x.indexOf(t.value) === 0 && fileCheck(f, x)[0] !== 0).forEach(x => { const i = f.files.indexOf(x); if (t.checked && i < 0) f.files.push(x); if (!t.checked && i >= 0) f.files.splice(i, 1); }); }) : (() => { const i = f.files.indexOf(t.value); if (t.checked && i < 0) f.files.push(t.value); if (!t.checked && i >= 0) f.files.splice(i, 1); }))(); f.files = tablesFirst(f, f.files); }
+  else if (false){ filesFor(f).filter(x => x.indexOf(t.value) === 0 && fileCheck(f, x)[0] !== 0).forEach(x => { const i = f.files.indexOf(x); if (t.checked && i < 0) f.files.push(x); if (!t.checked && i >= 0) f.files.splice(i, 1); }); }
   else if (b === 'file'){ const i = f.files.indexOf(t.value); if (t.checked && i < 0) f.files.push(t.value); if (!t.checked && i >= 0) f.files.splice(i, 1); }
   else if (b === 'vcid') S.vcid = t.value;
   else if (b === 'ecid'){ S.ed = {cid:t.value, branch:'', chg:{}, cur:'', msg:'', up:''}; }
@@ -1335,8 +1351,8 @@ const SCENES = (() => {
     sign:p => { const o = pickOrder(p, x => !x.closed && x.sign === '待簽核'); if (!o) return null; showOrder(o, 'mgr');
       return {focus:'#detail', marks:{next:'#detail .next', diff:'#detail .objt .link'}}; },
     open:p => { for (const c of (p.cid ? [p.cid] : Object.keys(SYS))) for (const f of SYS[c].fabs) { const cp = (CP[c] || []).filter(x => x.fab === f && x.day === S.day)[0]; if (!cp) continue;
-        for (const t of Object.keys(tagsOf(c)).filter(x => x[0] === 'M').sort(cmpTag).reverse()) { const form = {type:'Major', cid:c, fab:f, cp:cp.id, purpose:'keep', tag:t, files:[]}; const ok2 = filesFor(form).filter(x => fileCheck(form, x)[0] !== 0); if (!ok2.length) continue;
-          form.files = ok2.filter((x, i) => ok2.map(objName).indexOf(objName(x)) === i).reverse(); S.form = form; S.page = 'major';
+        for (const t of Object.keys(tagsOf(c)).filter(x => x[0] === 'M').sort(cmpTag).reverse()) { const form = {type:'', cid:c, fab:f, cp:cp.id, purpose:'keep', tag:t, files:[]}; const ok2 = filesFor(form).filter(x => fileCheck(form, x)[0] !== 0); if (!ok2.length) continue;
+          form.files = tablesFirst(form, ok2.filter((x, i) => ok2.map(objName).indexOf(objName(x)) === i).reverse()); S.form = form; S.page = 'open';
           return {focus:'.wizard', marks:{cp:() => $$('.wizard .wstep')[1], tree:'.wizard .tree', order:'.wizard .planlist'}}; } } return null; },
     upload:p => { const e = editable(p); if (!e) return null; const path = majorFile(e.files, p); if (!path) return null;
       upload(e, path, txt(e.files[path]) + '\n' + (p.change || '-- 這次修改（示意）'));

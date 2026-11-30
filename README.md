@@ -32,7 +32,8 @@
 - **所有 SQL 都放完整的文字**，例如 `"CREATE OR REPLACE PROCEDURE ...\nEND;"`。
 - **平台用「文字是否完全相同」判斷版本是否一致**，例如線上內容和 Tag 裡的檔案是否相同。換行符號（CRLF／LF）和檔尾空白會自動忽略，其他差異（包含空白、大小寫）都會被視為不同版本。
 - **物件名稱取自檔名**，去掉副檔名。例如 `MAJOR/ALL/XXX_SP.sp` 的物件名稱是 `XXX_SP`。
-- **物件類型取自檔案內容**中的 `CREATE ... PROCEDURE／VIEW／FUNCTION／TABLE`。`/MAJOR` 底下只會列出 Procedure／View／Function，`/MINOR` 底下只會列出 Table；類型不符或讀不出類型的檔案不會出現在開單清單。
+- **物件類型取自檔案內容**中的 `CREATE ... PROCEDURE／VIEW／FUNCTION／TABLE`。畫面上稱為「程式物件」（Procedure／View／Function，放在 `/MAJOR`）和「資料表」（Table，放在 `/MINOR`）；類型和資料夾不符、或讀不出類型的檔案不會出現在開單清單。
+- **開單只有一個入口**，程式物件和資料表可以開在同一張單：資料表固定排在最前面，資料表全部成功之前，程式物件不能執行；資料表不提供還原與退版（待決議），所以 PI Run 不能包含資料表。
 - **日期**一律用 `YYYY-MM-DD`。
 - **Tag** 用 `M` 開頭代表 master，`D` 開頭代表 develop，例如 `M1.1.0.0`。
 
@@ -84,7 +85,7 @@ window.AUTODDL_DATA = {
   orders: [                            // Auto DDL 單（可以是空陣列）
     {
       id: "9020", date: "2026-11-29",
-      type: "Major",                   // Major 或 Minor
+      type: "",                        // 選填，畫面會依物件自動顯示「程式物件」或「資料表」
       purpose: "keep",                 // keep 正式上線／restore 測試後還原／rollback 退版
       cid: "C2001", fab: "F99", tag: "M1.4.0.0", cp: "CP-2430",
       sign: "已簽核",                  // 待簽核／已簽核／已退單
@@ -127,7 +128,7 @@ window.AUTODDL_DATA = {
 | scene | 顯示的畫面 | 需要的資料 | 可以框出的位置（mark） |
 |---|---|---|---|
 | `upload` | 上傳新版：影響範圍、差異、確認 | 任一 CID 有 M 或 D Tag | `impact`、`diff`、`confirm` |
-| `old` | 上傳舊檔被擋下 | 某個 Major 檔案在較舊的 Tag 裡內容不同 | `block`、`revert` |
+| `old` | 上傳舊檔被擋下 | 某個程式物件檔案在較舊的 Tag 裡內容不同 | `block`、`revert` |
 | `mr` | 緊急修正的 MR 等主管審 | 同 `upload` | `review` |
 | `open` | 開單四步與執行順序 | 某廠有今天執行的 CP 單，且 M Tag 有和線上不同的檔案 | `cp`、`tree`、`order` |
 | `sign` | 主管簽核 | 一張待簽核的單 | `next`、`diff` |
